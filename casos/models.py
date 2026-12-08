@@ -44,7 +44,13 @@ class Caso(models.Model):
         on_delete=models.PROTECT,
         related_name='casos_reportados',
     )
-    area_reporte = models.CharField(max_length=100)
+    
+    area_reporte = models.ForeignKey(
+        'cuentas.Area',
+        on_delete=models.PROTECT,
+        related_name='casos_reportados',
+    )
+    
     caso_anterior = models.ForeignKey(
         'self',
         on_delete=models.PROTECT,
@@ -52,6 +58,7 @@ class Caso(models.Model):
         blank=True,
         related_name='revisiones_posteriores',
     )
+    
     contenido_original = models.TextField()
     remitente = models.CharField(max_length=255, blank=True, default='')
     asunto = models.CharField(max_length=255, blank=True, default='')
@@ -61,17 +68,20 @@ class Caso(models.Model):
         choices=EXPOSICION_CHOICES,
         default=EXPOSICION_NINGUNO,
     )
+    
     fecha_recepcion = models.DateTimeField(default=timezone.now)
     estado = models.CharField(
         max_length=30,
         choices=ESTADOS_CHOICES,
         default=ESTADO_RECIBIDO,
     )
+    
     prioridad = models.CharField(
         max_length=20,
         choices=PRIORIDADES_CHOICES,
         default=PRIORIDAD_MEDIA,
     )
+    
     primera_atencion = models.DateTimeField(null=True, blank=True)
     fecha_cierre = models.DateTimeField(null=True, blank=True)
 
@@ -155,12 +165,14 @@ class AnalisisPreliminar(models.Model):
         on_delete=models.CASCADE,
         related_name='analisis_preliminares',
     )
+    
     origen = models.CharField(max_length=20, choices=ORIGENES_CHOICES)
     estado = models.CharField(
         max_length=30,
         choices=ESTADOS_CHOICES,
         default=ESTADO_PENDIENTE,
     )
+    
     inicio = models.DateTimeField(default=timezone.now)
     termino = models.DateTimeField(null=True, blank=True)
     version_modelo_reglas = models.CharField(max_length=80, blank=True, default='')
@@ -186,16 +198,19 @@ class AsignacionCaso(models.Model):
         on_delete=models.CASCADE,
         related_name='asignaciones',
     )
+    
     responsable = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
         related_name='casos_asignados',
     )
+    
     autor_cambio = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
         related_name='asignaciones_realizadas',
     )
+    
     inicio = models.DateTimeField(default=timezone.now)
     fin = models.DateTimeField(null=True, blank=True)
     motivo = models.TextField(blank=True, default='')
@@ -232,11 +247,13 @@ class SolicitudAntecedente(models.Model):
         on_delete=models.CASCADE,
         related_name='solicitudes_antecedentes',
     )
+    
     solicitante = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
         related_name='solicitudes_emitidas',
     )
+    
     descripcion = models.TextField()
     fecha_solicitud = models.DateTimeField(default=timezone.now)
     fecha_vencimiento = models.DateTimeField()
@@ -260,6 +277,7 @@ class AporteAntecedente(models.Model):
         on_delete=models.CASCADE,
         related_name='aportes_antecedentes',
     )
+    
     solicitud = models.ForeignKey(
         SolicitudAntecedente,
         on_delete=models.SET_NULL,
@@ -267,11 +285,13 @@ class AporteAntecedente(models.Model):
         blank=True,
         related_name='aportes_recibidos',
     )
+    
     autor = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
         related_name='aportes_enviados',
     )
+    
     contenido = models.TextField()
     fecha = models.DateTimeField(default=timezone.now)
 
@@ -299,15 +319,18 @@ class Resolucion(models.Model):
         on_delete=models.PROTECT,
         related_name='resolucion',
     )
+    
     analista = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
         related_name='resoluciones_emitidas',
     )
+    
     conclusion = models.CharField(
         max_length=40,
         choices=CONCLUSIONES_CHOICES,
     )
+    
     fundamento = models.TextField()
     recomendaciones = models.TextField()
     fecha = models.DateTimeField(default=timezone.now)
@@ -325,7 +348,4 @@ class Resolucion(models.Model):
 
     def __str__(self):
         return f'Resolución {self.caso.codigo}: {self.conclusion}'
-    
-    
-    
     

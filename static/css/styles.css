@@ -1,0 +1,186 @@
+:root {
+    --pg-primary: #0F4C5C;
+    --pg-primary-hover: #0B3A47;
+    --pg-bg: #F8FAFC;
+    --pg-surface: #FFFFFF;
+    --pg-border: #E2E8F0;
+    --pg-text: #1F2937;
+    --pg-status-recibido: #2563EB;
+    --pg-status-revision: #D97706;
+    --pg-status-amenaza: #DC2626;
+    --pg-status-cerrado: #15803D;
+}
+
+body {
+    background-color: var(--pg-bg);
+    color: var(--pg-text);
+    font-family: 'Inter', 'Segoe UI', Arial, sans-serif;
+    font-size: 15px;
+}
+
+.pg-page-title {
+    color: var(--pg-primary);
+    font-size: 24px;
+    font-weight: 700;
+}
+
+.pg-card-title {
+    color: var(--pg-text);
+    font-size: 20px;
+    font-weight: 700;
+}
+
+.pg-navbar {
+    background-color: var(--pg-surface);
+    border-bottom: 1px solid var(--pg-border);
+}
+
+.pg-brand-divider {
+    border-left: 1px solid #CBD5E1;
+    height: 36px;
+}
+
+/*--------------------------------------------------*/
+.pg-brand-divider-lg {
+    border-left: 1px solid #CBD5E1;
+    height: 64px;
+}
+
+.pg-logo-empresa {
+    height: 40px;
+    width: auto;
+    object-fit: contain;
+}
+
+.pg-logo-plataforma {
+    height: 40px;
+    width: auto;
+    object-fit: contain;
+}
+
+.pg-logo-empresa-box {
+    background-color: var(--pg-surface);
+    padding: 10px 18px;
+    border-radius: 4px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+    display: inline-flex;
+    align-items: center;
+}
+
+.pg-logo-empresa-lg {
+    height: 62px;
+    width: auto;
+    object-fit: contain;
+}
+
+.pg-logo-plataforma-lg {
+    height: 66px;
+    width: auto;
+    object-fit: contain;
+}
+
+/*--------------------------------------------------*/
+.pg-nav-tab {
+    color: #475569;
+    font-weight: 500;
+    padding: 0.65rem 1rem;
+    border-bottom: 3px solid transparent;
+    text-decoration: none;
+    transition: all 0.15s ease;
+}
+
+.pg-nav-tab:hover,
+.pg-nav-tab.active {
+    color: var(--pg-primary);
+    border-bottom-color: var(--pg-primary);
+    font-weight: 600;
+}
+
+.btn-pg-primary {
+    background-color: var(--pg-primary);
+    border-color: var(--pg-primary);
+    color: #FFFFFF;
+    font-weight: 600;
+}
+
+.btn-pg-primary:hover {
+    background-color: var(--pg-primary-hover);
+    border-color: var(--pg-primary-hover);
+    color: #FFFFFF;
+}
+
+.btn-pg-outline {
+    background-color: var(--pg-surface);
+    border: 1px solid #CBD5E1;
+    color: #334155;
+    font-weight: 500;
+}
+
+.btn-pg-outline:hover {
+    background-color: var(--pg-bg);
+    border-color: #94A3B8;
+    color: #0F172A;
+}
+
+.pg-card {
+    background-color: var(--pg-surface);
+    border: 1px solid var(--pg-border);
+    border-radius: 12px;
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+}
+
+/* Badges semánticos de estado y prioridad (Tabla 37) */
+.pg-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.25rem 0.65rem;
+    border-radius: 6px;
+    font-size: 0.8125rem;
+    font-weight: 600;
+}
+
+.pg-badge-recibido {
+    background-color: #DBEAFE;
+    color: var(--pg-status-recibido);
+}
+
+.pg-badge-revision,
+.pg-badge-esperando,
+.pg-badge-media {
+    background-color: #FEF3C7;
+    color: var(--pg-status-revision);
+}
+
+.pg-badge-amenaza,
+.pg-badge-alta {
+    background-color: #FEE2E2;
+    color: var(--pg-status-amenaza);
+}
+
+.pg-badge-cerrado,
+.pg-badge-descartado {
+    background-color: #DCFCE7;
+    color: var(--pg-status-cerrado);
+}
+
+.pg-badge-baja {
+    background-color: #F1F5F9;
+    color: #475569;
+}
+
+.pg-alert-error {
+    background-color: #FEF2F2;
+    border: 1px solid #DC2626;
+    color: #991B1B;
+    border-radius: 8px;
+    font-size: 0.875rem;
+}
+
+.form-control:focus,
+.form-select:focus,
+.btn:focus-visible,
+a:focus-visible {
+    outline: 2px solid var(--pg-primary);
+    outline-offset: 2px;
+}

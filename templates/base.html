@@ -1,0 +1,99 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}PhishGuard Analytics{% endblock %}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link href="{% static 'css/styles.css' %}" rel="stylesheet">
+    {% block extra_css %}{% endblock %}
+</head>
+<body class="d-flex flex-column min-vh-100">
+
+    {% if user.is_authenticated %}
+        <header class="pg-navbar shadow-sm">
+            <div class="container-fluid px-4 py-2 d-flex flex-wrap align-items-center justify-content-between gap-3">
+                <div class="d-flex align-items-center gap-3">
+                    <img src="{% static 'img/logo-empresa.png' %}" alt="Soluciones Logísticas Andinas SpA" class="pg-logo-empresa">
+
+                    <div class="pg-brand-divider"></div>
+
+                    <a href="/" class="text-decoration-none d-flex align-items-center">
+                        <img src="{% static 'img/logo-phishguard.png' %}" alt="PhishGuard Analytics" class="pg-logo-plataforma">
+                    </a>
+                </div>
+
+                <nav class="d-flex align-items-center gap-2">
+                    {% if user.rol_principal == 'Colaborador' %}
+                        <a href="#" class="pg-nav-tab {% block nav_reportar %}{% endblock %}">Reportar Correo</a>
+                        <a href="#" class="pg-nav-tab {% block nav_mis_casos %}{% endblock %}">Mis Casos</a>
+                    {% elif user.rol_principal == 'Analista' %}
+                        <a href="#" class="pg-nav-tab {% block nav_bandeja %}{% endblock %}">Bandeja de Atención</a>
+                    {% elif user.rol_principal == 'Gerencia' %}
+                        <a href="#" class="pg-nav-tab {% block nav_indicadores %}{% endblock %}">Indicadores</a>
+                    {% elif user.rol_principal == 'Superadmin' %}
+                        <a href="#" class="pg-nav-tab {% block nav_admin %}{% endblock %}">Administración</a>
+                        <a href="#" class="pg-nav-tab {% block nav_indicadores_admin %}{% endblock %}">Indicadores</a>
+                    {% endif %}
+                </nav>
+
+                <div class="d-flex align-items-center gap-3">
+                    <div class="text-end lh-sm">
+                        <div class="fw-semibold small text-dark">
+                            {{ user.nombre|default:user.email }}
+                        </div>
+                        <div class="text-muted" style="font-size: 0.75rem;">
+                            [{{ user.get_rol_principal_display }}]
+                        </div>
+                    </div>
+
+                    <a href="#" class="text-secondary position-relative text-decoration-none" title="Notificaciones">
+                        <i class="bi bi-bell fs-5"></i>
+                    </a>
+
+                    <a href="#" class="btn btn-pg-outline btn-sm px-3 rounded-3">
+                        Cerrar sesión
+                    </a>
+                </div>
+            </div>
+        </header>
+    {% else %}
+        <header class="container pt-5 pb-3">
+            <div class="d-flex align-items-center justify-content-center gap-4">
+                <div class="pg-logo-empresa-box">
+                    <img src="{% static 'img/logo-empresa.png' %}" alt="Soluciones Logísticas Andinas SpA" class="pg-logo-empresa-lg">
+                </div>
+
+                <div class="pg-brand-divider-lg"></div>
+
+                <img src="{% static 'img/logo-phishguard.png' %}" alt="PhishGuard Analytics" class="pg-logo-plataforma-lg">
+            </div>
+        </header>
+    {% endif %}
+
+    <main class="container py-4 flex-grow-1">
+        {% if messages %}
+            {% for message in messages %}
+                <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
+                    {{ message }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
+                </div>
+            {% endfor %}
+        {% endif %}
+
+        {% block content %}
+        {% endblock %}
+    </main>
+
+    <footer class="bg-white border-top py-2 mt-auto">
+        <div class="container text-center text-muted" style="font-size: 0.78rem;">
+            Soluciones Logísticas Andinas SpA &mdash; PhishGuard Analytics
+        </div>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    {% block extra_js %}{% endblock %}
+</body>
+</html>
