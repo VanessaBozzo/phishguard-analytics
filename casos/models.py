@@ -1,3 +1,331 @@
+from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
+from django.db.models import Q
+from django.utils import timezone
 
-# Create your models here.
+
+class Caso(models.Model):
+    ESTADO_RECIBIDO = 'Recibido'
+    ESTADO_EN_REVISION = 'En revisión'
+    ESTADO_CERRADO = 'Cerrado'
+
+    ESTADOS_CHOICES = [
+        (ESTADO_RECIBIDO, 'Recibido'),
+        (ESTADO_EN_REVISION, 'En revisión'),
+        (ESTADO_CERRADO, 'Cerrado'),
+    ]
+
+    PRIORIDAD_ALTA = 'Alta'
+    PRIORIDAD_MEDIA = 'Media'
+    PRIORIDAD_BAJA = 'Baja'
+
+    PRIORIDADES_CHOICES = [
+        (PRIORIDAD_ALTA, 'Alta'),
+        (PRIORIDAD_MEDIA, 'Media'),
+        (PRIORIDAD_BAJA, 'Baja'),
+    ]
+
+    EXPOSICION_NINGUNO = 'Ninguno'
+    EXPOSICION_CLIC = 'Clic en enlace'
+    EXPOSICION_DESCARGA = 'Descarga'
+    EXPOSICION_DATOS = 'Entrega de datos'
+
+    EXPOSICION_CHOICES = [
+        (EXPOSICION_NINGUNO, 'Ninguno'),
+        (EXPOSICION_CLIC, 'Clic en enlace'),
+        (EXPOSICION_DESCARGA, 'Descarga'),
+        (EXPOSICION_DATOS, 'Entrega de datos'),
+    ]
+
+    codigo = models.CharField(max_length=30, unique=True, editable=False)
+    autor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name='casos_reportados',
+    )
+    area_reporte = models.CharField(max_length=100)
+    caso_anterior = models.ForeignKey(
+        'self',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='revisiones_posteriores',
+    )
+    contenido_original = models.TextField()
+    remitente = models.CharField(max_length=255, blank=True, default='')
+    asunto = models.CharField(max_length=255, blank=True, default='')
+    motivo_sospecha = models.TextField(blank=True, default='')
+    declaracion_exposicion = models.CharField(
+        max_length=50,
+        choices=EXPOSICION_CHOICES,
+        default=EXPOSICION_NINGUNO,
+    )
+    fecha_recepcion = models.DateTimeField(default=timezone.now)
+    estado = models.CharField(
+        max_length=30,
+        choices=ESTADOS_CHOICES,
+        default=ESTADO_RECIBIDO,
+    )
+    prioridad = models.CharField(
+        max_length=20,
+        choices=PRIORIDADES_CHOICES,
+        default=PRIORIDAD_MEDIA,
+    )
+    primera_atencion = models.DateTimeField(null=True, blank=True)
+    fecha_cierre = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = 'caso'
+        ordering = ['-fecha_recepcion']
+        indexes = [
+            models.Index(fields=['autor', 'fecha_recepcion'], name='idx_caso_autor_fecha'),
+            models.Index(fields=['area_reporte', 'fecha_recepcion'], name='idx_caso_area_fecha'),
+            models.Index(fields=['estado', 'fecha_recepcion'], name='idx_caso_estado_fecha'),
+            models.Index(fields=['fecha_cierre'], name='idx_caso_fecha_cierre'),
+        ]
+
+    def clean(self):
+        if self.caso_anterior_id and self.caso_anterior_id == self.id:
+            raise ValidationError('Un caso no puede referenciarse a sí mismo como revisión anterior.')
+
+    def save(self, *args, **kwargs):
+        if not self.codigo:
+            anio = timezone.localtime(self.fecha_recepcion).year
+            ultimo_id = (Caso.objects.order_by('-id').values_list('id', flat=True).first() or 0) + 1
+            self.codigo = f'PG-{anio}-{ultimo_id:05d}'
+        self.full_clean()
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f'{self.codigo} ({self.estado})'
+
+
+class EnlaceDetectado(models.Model):
+    PROCEDENCIA_CUERPO = 'Cuerpo correo'
+    PROCEDENCIA_ENCABEZADO = 'Encabezado'
+    PROCEDENCIA_APORTE = 'Aporte colaborador'
+
+    PROCEDENCIAS_CHOICES = [
+        (PROCEDENCIA_CUERPO, 'Cuerpo correo'),
+        (PROCEDENCIA_ENCABEZADO, 'Encabezado'),
+        (PROCEDENCIA_APORTE, 'Aporte colaborador'),
+    ]
+
+    caso = models.ForeignKey(
+        Caso,
+        on_delete=models.CASCADE,
+        related_name='enlaces_detectados',
+    )
+    direccion = models.TextField()
+    procedencia = models.CharField(
+        max_length=50,
+        choices=PROCEDENCIAS_CHOICES,
+        default=PROCEDENCIA_CUERPO,
+    )
+
+    class Meta:
+        db_table = 'enlace_detectado'
+
+    def __str__(self):
+        return f'Enlace en {self.caso.codigo}: {self.direccion[:40]}'
+
+
+class AnalisisPreliminar(models.Model):
+    ORIGEN_IA = 'IA'
+    ORIGEN_REGLAS = 'Reglas'
+
+    ORIGENES_CHOICES = [
+        (ORIGEN_IA, 'IA'),
+        (ORIGEN_REGLAS, 'Reglas'),
+    ]
+
+    ESTADO_COMPLETADO = 'Completado'
+    ESTADO_PENDIENTE = 'Pendiente'
+    ESTADO_FALLIDO = 'Fallido'
+
+    ESTADOS_CHOICES = [
+        (ESTADO_COMPLETADO, 'Completado'),
+        (ESTADO_PENDIENTE, 'Pendiente'),
+        (ESTADO_FALLIDO, 'Fallido'),
+    ]
+
+    caso = models.ForeignKey(
+        Caso,
+        on_delete=models.CASCADE,
+        related_name='analisis_preliminares',
+    )
+    origen = models.CharField(max_length=20, choices=ORIGENES_CHOICES)
+    estado = models.CharField(
+        max_length=30,
+        choices=ESTADOS_CHOICES,
+        default=ESTADO_PENDIENTE,
+    )
+    inicio = models.DateTimeField(default=timezone.now)
+    termino = models.DateTimeField(null=True, blank=True)
+    version_modelo_reglas = models.CharField(max_length=80, blank=True, default='')
+    ref_datos_analizados = models.TextField(blank=True, default='')
+    senales = models.JSONField(default=dict, blank=True)
+    explicacion = models.TextField(blank=True, default='')
+    incidencia = models.TextField(blank=True, default='')
+
+    class Meta:
+        db_table = 'analisis_preliminar'
+        ordering = ['-inicio']
+        indexes = [
+            models.Index(fields=['caso', 'inicio'], name='idx_analisis_caso_inicio'),
+        ]
+
+    def __str__(self):
+        return f'Análisis {self.origen} ({self.estado}) - {self.caso.codigo}'
+
+
+class AsignacionCaso(models.Model):
+    caso = models.ForeignKey(
+        Caso,
+        on_delete=models.CASCADE,
+        related_name='asignaciones',
+    )
+    responsable = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name='casos_asignados',
+    )
+    autor_cambio = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name='asignaciones_realizadas',
+    )
+    inicio = models.DateTimeField(default=timezone.now)
+    fin = models.DateTimeField(null=True, blank=True)
+    motivo = models.TextField(blank=True, default='')
+
+    class Meta:
+        db_table = 'asignacion_caso'
+        ordering = ['-inicio']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['caso'],
+                condition=Q(fin__isnull=True),
+                name='uq_asignacion_activa_por_caso',
+            )
+        ]
+
+    def __str__(self):
+        estado = 'Activa' if self.fin is None else 'Finalizada'
+        return f'{self.caso.codigo} -> {self.responsable} ({estado})'
+
+
+class SolicitudAntecedente(models.Model):
+    ESTADO_PENDIENTE = 'Pendiente'
+    ESTADO_RESPONDIDA = 'Respondida'
+    ESTADO_VENCIDA = 'Vencida'
+
+    ESTADOS_CHOICES = [
+        (ESTADO_PENDIENTE, 'Pendiente'),
+        (ESTADO_RESPONDIDA, 'Respondida'),
+        (ESTADO_VENCIDA, 'Vencida'),
+    ]
+
+    caso = models.ForeignKey(
+        Caso,
+        on_delete=models.CASCADE,
+        related_name='solicitudes_antecedentes',
+    )
+    solicitante = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name='solicitudes_emitidas',
+    )
+    descripcion = models.TextField()
+    fecha_solicitud = models.DateTimeField(default=timezone.now)
+    fecha_vencimiento = models.DateTimeField()
+    estado = models.CharField(
+        max_length=30,
+        choices=ESTADOS_CHOICES,
+        default=ESTADO_PENDIENTE,
+    )
+
+    class Meta:
+        db_table = 'solicitud_antecedente'
+        ordering = ['-fecha_solicitud']
+
+    def __str__(self):
+        return f'Solicitud en {self.caso.codigo} ({self.estado})'
+
+
+class AporteAntecedente(models.Model):
+    caso = models.ForeignKey(
+        Caso,
+        on_delete=models.CASCADE,
+        related_name='aportes_antecedentes',
+    )
+    solicitud = models.ForeignKey(
+        SolicitudAntecedente,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='aportes_recibidos',
+    )
+    autor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name='aportes_enviados',
+    )
+    contenido = models.TextField()
+    fecha = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = 'aporte_antecedente'
+        ordering = ['fecha']
+
+    def __str__(self):
+        return f'Aporte en {self.caso.codigo} ({self.fecha:%Y-%m-%d %H:%M})'
+
+
+class Resolucion(models.Model):
+    CONCLUSION_AMENAZA = 'Amenaza confirmada'
+    CONCLUSION_DESCARTADO = 'Descartado tras revisión'
+    CONCLUSION_INSUFICIENTE = 'Información insuficiente'
+
+    CONCLUSIONES_CHOICES = [
+        (CONCLUSION_AMENAZA, 'Amenaza confirmada'),
+        (CONCLUSION_DESCARTADO, 'Descartado tras revisión'),
+        (CONCLUSION_INSUFICIENTE, 'Información insuficiente'),
+    ]
+
+    caso = models.OneToOneField(
+        Caso,
+        on_delete=models.PROTECT,
+        related_name='resolucion',
+    )
+    analista = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name='resoluciones_emitidas',
+    )
+    conclusion = models.CharField(
+        max_length=40,
+        choices=CONCLUSIONES_CHOICES,
+    )
+    fundamento = models.TextField()
+    recomendaciones = models.TextField()
+    fecha = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = 'resolucion'
+
+    def clean(self):
+        if not self.fundamento.strip() or not self.recomendaciones.strip():
+            raise ValidationError('El fundamento y las recomendaciones son obligatorios para cerrar el caso.')
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f'Resolución {self.caso.codigo}: {self.conclusion}'
+    
+    
+    
+    
