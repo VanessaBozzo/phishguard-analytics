@@ -1,0 +1,55 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es-CL">
+<!-- =====================================================================
+     ENCABEZADO DEL DOCUMENTO Y CARGA DE ESTILOS EXTERNOS
+     ===================================================================== -->
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Inicio | PhishGuard Analytics</title>
+    <link rel="stylesheet" href="{% static 'css/styles.css' %}">
+</head>
+
+<body class="pg-login-body">
+    <main class="pg-login-wrapper">
+        <!-- =================================================================
+             ENCABEZADO DE IDENTIDAD CORPORATIVA Y PLATAFORMA
+             ================================================================= -->
+        <header class="pg-login-header">
+            <img src="{% static 'img/logo-empresa.png' %}" alt="Soluciones Logísticas Andinas SpA" class="pg-login-logo-empresa">
+            <span class="pg-login-divider" aria-hidden="true"></span>
+            <img src="{% static 'img/logo-phishguard.png' %}" alt="PhishGuard Analytics" class="pg-login-logo-app">
+        </header>
+
+        <!-- =================================================================
+             TARJETA DE SESIÓN ACTIVA Y CIERRE DE SESIÓN (POST + CSRF)
+             ================================================================= -->
+        <section class="pg-login-card" aria-labelledby="titulo-inicio">
+            <h1 id="titulo-inicio" class="pg-login-title">Sesión Iniciada</h1>
+
+            {% if messages %}
+                <div class="pg-alertas" role="alert">
+                    {% for message in messages %}
+                        <p class="pg-alerta pg-alerta-{{ message.tags|default:'info' }}">{{ message }}</p>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            <div class="pg-login-form">
+                <p class="pg-login-ayuda">
+                    Usuario autenticado: <strong>{{ request.user.nombre|default:request.user.email }}</strong>
+                </p>
+                <p class="pg-login-ayuda">
+                    Perfil base: <strong>{{ request.user.rol_principal }}</strong>
+                </p>
+
+                <form method="post" action="{% url 'cuentas:logout' %}">
+                    {% csrf_token %}
+                    <button type="submit" class="pg-btn-primario">Cerrar Sesión</button>
+                </form>
+            </div>
+        </section>
+    </main>
+</body>
+</html>

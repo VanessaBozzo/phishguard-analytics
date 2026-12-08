@@ -1,3 +1,7 @@
+/* ==========================================================================
+   VARIABLES GLOBALES DE DISEÑO Y PALETA CROMÁTICA (PhishGuard Analytics)
+   ========================================================================== */
+
 :root {
     --pg-primary: #0F4C5C;
     --pg-primary-hover: #0B3A47;
@@ -10,6 +14,10 @@
     --pg-status-amenaza: #DC2626;
     --pg-status-cerrado: #15803D;
 }
+
+/* ==========================================================================
+   TIPOGRAFÍA BASE Y JERARQUÍA DE TÍTULOS
+   ========================================================================== */
 
 body {
     background-color: var(--pg-bg);
@@ -30,6 +38,10 @@ body {
     font-weight: 700;
 }
 
+/* ==========================================================================
+   NAVEGACIÓN, IDENTIDAD CORPORATIVA Y LOGOTIPOS
+   ========================================================================== */
+
 .pg-navbar {
     background-color: var(--pg-surface);
     border-bottom: 1px solid var(--pg-border);
@@ -40,7 +52,6 @@ body {
     height: 36px;
 }
 
-/*--------------------------------------------------*/
 .pg-brand-divider-lg {
     border-left: 1px solid #CBD5E1;
     height: 64px;
@@ -79,7 +90,6 @@ body {
     object-fit: contain;
 }
 
-/*--------------------------------------------------*/
 .pg-nav-tab {
     color: #475569;
     font-weight: 500;
@@ -95,6 +105,10 @@ body {
     border-bottom-color: var(--pg-primary);
     font-weight: 600;
 }
+
+/* ==========================================================================
+   BOTONES Y CONTENEDORES DE TARJETA GENERALES
+   ========================================================================== */
 
 .btn-pg-primary {
     background-color: var(--pg-primary);
@@ -129,7 +143,10 @@ body {
     box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
 }
 
-/* Badges semánticos de estado y prioridad (Tabla 37) */
+/* ==========================================================================
+   BADGES SEMÁNTICOS DE ESTADO Y PRIORIDAD (Tabla 37)
+   ========================================================================== */
+
 .pg-badge {
     display: inline-flex;
     align-items: center;
@@ -169,6 +186,10 @@ body {
     color: #475569;
 }
 
+/* ==========================================================================
+   ALERTAS GENERALES Y ACCESIBILIDAD DE FOCO EN TECLADO
+   ========================================================================== */
+
 .pg-alert-error {
     background-color: #FEF2F2;
     border: 1px solid #DC2626;
@@ -183,4 +204,162 @@ body {
 a:focus-visible {
     outline: 2px solid var(--pg-primary);
     outline-offset: 2px;
+}
+
+/* ==========================================================================
+   UI01 - INICIO DE SESIÓN (templates/cuentas/login.html)
+   ========================================================================== */
+
+.pg-login-body {
+    min-height: 100vh;
+    margin: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px 16px;
+    background-color: var(--pg-bg);
+}
+
+.pg-login-wrapper {
+    width: 100%;
+    max-width: 440px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+}
+
+.pg-login-header {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+
+.pg-login-logo-empresa {
+    height: 44px;
+    width: auto;
+    object-fit: contain;
+}
+
+.pg-login-divider {
+    width: 1px;
+    height: 36px;
+    background-color: #CBD5E1;
+}
+
+.pg-login-logo-app {
+    height: 46px;
+    width: auto;
+    object-fit: contain;
+}
+
+.pg-login-card {
+    width: 100%;
+    background-color: var(--pg-surface);
+    border: 1px solid var(--pg-border);
+    border-radius: 12px;
+    padding: 28px 24px;
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+}
+
+.pg-login-title {
+    margin: 0 0 20px;
+    text-align: center;
+    color: var(--pg-primary);
+    font-size: 24px;
+    font-weight: 700;
+}
+
+/* --- Mensajes de alerta y validación en login --- */
+.pg-alertas {
+    margin-bottom: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.pg-alerta {
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: 8px;
+    font-size: 14px;
+    line-height: 1.4;
+}
+
+.pg-alerta-error {
+    background-color: #FEF2F2;
+    border: 1px solid #DC2626;
+    color: #991B1B;
+}
+
+.pg-alerta-info,
+.pg-alerta-success {
+    background-color: #EFF6FF;
+    border: 1px solid #2563EB;
+    color: #1E40AF;
+}
+
+.pg-error-campo {
+    margin-top: 6px;
+    color: #991B1B;
+    font-size: 13px;
+}
+
+/* --- Campos y botón principal en login --- */
+.pg-login-form {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.pg-campo {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.pg-label {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--pg-text);
+}
+
+.pg-login-form .form-control {
+    width: 100%;
+    padding: 10px 12px;
+    font-size: 15px;
+    color: var(--pg-text);
+    background-color: var(--pg-surface);
+    border: 1px solid #CBD5E1;
+    border-radius: 8px;
+    box-sizing: border-box;
+}
+
+.pg-btn-primario {
+    width: 100%;
+    margin-top: 4px;
+    padding: 11px 16px;
+    background-color: var(--pg-primary);
+    border: 1px solid var(--pg-primary);
+    border-radius: 8px;
+    color: #FFFFFF;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.pg-btn-primario:hover {
+    background-color: var(--pg-primary-hover);
+    border-color: var(--pg-primary-hover);
+}
+
+.pg-login-ayuda {
+    margin: 18px 0 0;
+    text-align: center;
+    font-size: 13px;
+    line-height: 1.45;
+    color: #475569;
 }

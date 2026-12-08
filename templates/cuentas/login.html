@@ -1,0 +1,76 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es-CL">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Iniciar Sesión | PhishGuard Analytics</title>
+    <link rel="stylesheet" href="{% static 'css/styles.css' %}">
+</head>
+<body class="pg-login-body">
+    <main class="pg-login-wrapper">
+        <header class="pg-login-header">
+            <img src="{% static 'img/logo-empresa.png' %}" alt="Soluciones Logísticas Andinas SpA" class="pg-login-logo-empresa">
+            <span class="pg-login-divider" aria-hidden="true"></span>
+            <img src="{% static 'img/logo-phishguard.png' %}" alt="PhishGuard Analytics" class="pg-login-logo-app">
+        </header>
+
+        <section class="pg-login-card" aria-labelledby="titulo-login">
+            <h1 id="titulo-login" class="pg-login-title">Iniciar Sesión</h1>
+
+            {% if messages %}
+                <div class="pg-alertas" role="alert">
+                    {% for message in messages %}
+                        <p class="pg-alerta pg-alerta-{{ message.tags|default:'error' }}">{{ message }}</p>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            {% if form.non_field_errors %}
+                <div class="pg-alertas" role="alert">
+                    {% for error in form.non_field_errors %}
+                        <p class="pg-alerta pg-alerta-error">{{ error }}</p>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            <form method="post" action="{% url 'cuentas:login' %}" class="pg-login-form" novalidate>
+                {% csrf_token %}
+                {% if next %}
+                    <input type="hidden" name="next" value="{{ next }}">
+                {% endif %}
+
+                <div class="pg-campo">
+                    <label for="{{ form.email.id_for_label }}" class="pg-label">{{ form.email.label }}</label>
+                    {{ form.email }}
+                    {% if form.email.errors %}
+                        <div class="pg-error-campo">
+                            {% for error in form.email.errors %}
+                                <span>{{ error }}</span>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                </div>
+
+                <div class="pg-campo">
+                    <label for="{{ form.password.id_for_label }}" class="pg-label">{{ form.password.label }}</label>
+                    {{ form.password }}
+                    {% if form.password.errors %}
+                        <div class="pg-error-campo">
+                            {% for error in form.password.errors %}
+                                <span>{{ error }}</span>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                </div>
+
+                <button type="submit" class="pg-btn-primario">Iniciar Sesión</button>
+            </form>
+
+            <p class="pg-login-ayuda">
+                Para activar tu cuenta o si tienes problemas de acceso, contacta a Soporte TI.
+            </p>
+        </section>
+    </main>
+</body>
+</html>
