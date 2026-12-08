@@ -1,85 +1,225 @@
-from django.contrib.auth.models import AbstractUser
+from django.contrib.auth.models import AbstractUser, BaseUserManager
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils import timezone
 
 
-class Usuario(AbstractUser):
-    
-    class Rol(models.TextChoices):
-        COLABORADOR = 'COLABORADOR', 'Colaborador'
-        ANALISTA = 'ANALISTA', 'Analista de Seguridad'
-        ADMINISTRADOR = 'ADMINISTRADOR', 'Administrador del Sistema'
-
-
-    rol = models.CharField(
-        max_length=20,
-        choices=Rol.choices,
-        default=Rol.COLABORADOR,
-        verbose_name='Rol en la plataforma'
-    )
-    
-    departamento = models.CharField(
-        max_length=100,
-        blank=True,
-        default='General',
-        verbose_name='Departamento o área'
-    )
-    
-    en_ausencia = models.BooleanField(
-        default=False,
-        verbose_name='En ausencia (vacaciones o licencia)'
-    )
-
+class Area(models.Model):
+    nombre = models.CharField(max_length=100, unique=True, verbose_name='Nombre del área')
+    activa = models.BooleanField(default=True, verbose_name='Área activa')
 
     class Meta:
-        verbose_name = 'Usuario'
-        verbose_name_plural = 'Usuarios'
-        ordering = ['username']
+        db_table = 'area'
+        verbose_name = 'Área'
+        verbose_name_plural = 'Áreas'
+        ordering = ['nombre']
 
     def __str__(self):
-        return f"{self.username} ({self.get_rol_display()})"
+        return self.nombre
 
 
-class Suplencia(models.Model):
-    
-    analista_titular = models.ForeignKey(
-        Usuario,
-        on_delete=models.CASCADE,
-        related_name='suplencias_como_titular',
-        limit_choices_to={'rol': Usuario.Rol.ANALISTA},
-        verbose_name='Analista titular (ausente)'
-    )
-    
-    analista_suplente = models.ForeignKey(
-        Usuario,
-        on_delete=models.CASCADE,
-        related_name='suplencias_como_suplente',
-        limit_choices_to={'rol': Usuario.Rol.ANALISTA},
-        verbose_name='Analista suplente'
-    )
-    
-    fecha_inicio = models.DateTimeField(verbose_name='Inicio de la suplencia')
-    fecha_fin = models.DateTimeField(verbose_name='Término de la suplencia')
-    activa = models.BooleanField(default=True, verbose_name='Suplencia activa')
-    motivo = models.CharField(
-        max_length=200,
+class UsuarioManager(BaseUserManager):
+    def create_user(self, email, nombre, password=None, **extra_fields):
+        if not email:
+            raise ValueError('El correo institucional es obligatorio.')
+        email = self.normalize_email(email)
+        extra_fields.setdefault('username', email)
+        user = self.model(email=email, nombre=nombre, **extra_fields)
+        user.set_password(password)
+        user.save(using=self._db)
+        return user
+
+    def create_superuser(self, email, nombre='Superadmin TI', password=None, **extra_fields):
+        extra_fields.setdefault('is_staff', True)
+        extra_fields.setdefault('is_superuser', True)
+        extra_fields.setdefault('is_active', True)
+        extra_fields.setdefault('identidad_verificada', True)
+        extra_fields.setdefault('rol_principal', Usuario.ROL_SUPERADMIN)
+        return self.create_user(email=email, nombre=nombre, password=password, **extra_fields)
+
+
+class Usuario(AbstractUser):
+    ROL_COLABORADOR = 'Colaborador'
+    ROL_ANALISTA = 'Analista'
+    ROL_GERENCIA = 'Gerencia'
+    ROL_SUPERADMIN = 'Superadmin'
+
+    ROLES_CHOICES = [
+        (ROL_COLABORADOR, 'Colaborador'),
+        (ROL_ANALISTA, 'Analista'),
+        (ROL_GERENCIA, 'Gerencia'),
+        (ROL_SUPERADMIN, 'Superadmin'),
+    ]
+
+    username = models.CharField(max_length=150, unique=True, blank=True)
+    email = models.EmailField(max_length=254, unique=True, verbose_name='Correo institucional')
+    nombre = models.CharField(max_length=150, verbose_name='Nombre completo')
+    area = models.ForeignKey(
+        Area,
+        on_delete=models.PROTECT,
+        null=True,
         blank=True,
-        verbose_name='Motivo (vacaciones, licencia médica, etc.)'
+        related_name='usuarios',
+        verbose_name='Área organizacional',
+    )
+    rol_principal = models.CharField(
+        max_length=20,
+        choices=ROLES_CHOICES,
+        default=ROL_COLABORADOR,
+        verbose_name='Perfil base',
+    )
+    identidad_verificada = models.BooleanField(
+        default=False,
+        verbose_name='Identidad verificada',
     )
 
+    USERNAME_FIELD = 'email'
+    REQUIRED_FIELDS = ['nombre']
+
+    objects = UsuarioManager()
 
     class Meta:
-        verbose_name = 'Suplencia'
-        verbose_name_plural = 'Suplencias'
-        ordering = ['-fecha_inicio']
+        db_table = 'usuario'
+        verbose_name = 'Usuario'
+        verbose_name_plural = 'Usuarios'
+        ordering = ['nombre']
+
+    def save(self, *args, **kwargs):
+        if not self.username:
+            self.username = self.email
+        super().save(*args, **kwargs)
+
+    def tiene_rol_vigente(self, nombre_rol):
+        if not self.is_active or not self.identidad_verificada:
+            return False
+        if self.rol_principal == nombre_rol:
+            return True
+        ahora = timezone.now()
+        return self.habilitaciones.filter(
+            rol__nombre=nombre_rol,
+            fecha_revocacion__isnull=True,
+            inicio__lte=ahora,
+        ).filter(
+            models.Q(fin__isnull=True) | models.Q(fin__gte=ahora)
+        ).exists()
+
+    def __str__(self):
+        return f'{self.nombre} ({self.email})'
+
+
+class Rol(models.Model):
+    nombre = models.CharField(max_length=50, unique=True, verbose_name='Nombre del rol')
+    descripcion = models.TextField(blank=True, default='', verbose_name='Descripción')
+
+    class Meta:
+        db_table = 'rol'
+        verbose_name = 'Rol'
+        verbose_name_plural = 'Roles'
+        ordering = ['nombre']
+
+    def __str__(self):
+        return self.nombre
+
+
+class Permiso(models.Model):
+    codigo = models.CharField(max_length=80, unique=True, verbose_name='Código de permiso')
+    descripcion = models.TextField(blank=True, default='', verbose_name='Descripción')
+
+    class Meta:
+        db_table = 'permiso'
+        verbose_name = 'Permiso'
+        verbose_name_plural = 'Permisos'
+        ordering = ['codigo']
+
+    def __str__(self):
+        return self.codigo
+
+
+class RolPermiso(models.Model):
+    rol = models.ForeignKey(
+        Rol,
+        on_delete=models.CASCADE,
+        related_name='rol_permisos',
+    )
+    permiso = models.ForeignKey(
+        Permiso,
+        on_delete=models.CASCADE,
+        related_name='permiso_roles',
+    )
+
+    class Meta:
+        db_table = 'rol_permiso'
+        verbose_name = 'Permiso por rol'
+        verbose_name_plural = 'Permisos por rol'
+        constraints = [
+            models.UniqueConstraint(
+                fields=['rol', 'permiso'],
+                name='uq_rol_permiso_unico',
+            )
+        ]
+
+    def __str__(self):
+        return f'{self.rol.nombre} -> {self.permiso.codigo}'
+
+
+class Habilitacion(models.Model):
+    usuario = models.ForeignKey(
+        Usuario,
+        on_delete=models.PROTECT,
+        related_name='habilitaciones',
+        verbose_name='Usuario habilitado / suplente',
+    )
+    rol = models.ForeignKey(
+        Rol,
+        on_delete=models.PROTECT,
+        related_name='habilitaciones',
+        verbose_name='Rol habilitado',
+    )
+    autorizador = models.ForeignKey(
+        Usuario,
+        on_delete=models.PROTECT,
+        related_name='habilitaciones_autorizadas',
+        verbose_name='Administrador autorizador',
+    )
+    motivo = models.TextField(verbose_name='Motivo administrativo')
+    referencia_autorizacion = models.CharField(
+        max_length=150,
+        blank=True,
+        default='',
+        verbose_name='Referencia de autorización',
+    )
+    inicio = models.DateTimeField(default=timezone.now, verbose_name='Inicio de vigencia')
+    fin = models.DateTimeField(null=True, blank=True, verbose_name='Fin de vigencia (opcional)')
+    fecha_revocacion = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name='Fecha de revocación manual',
+    )
+
+    class Meta:
+        db_table = 'habilitacion'
+        verbose_name = 'Habilitación / Suplencia'
+        verbose_name_plural = 'Habilitaciones y Suplencias'
+        ordering = ['-inicio']
+
+    def clean(self):
+        if self.fin and self.fin <= self.inicio:
+            raise ValidationError('La fecha de término debe ser posterior a la fecha de inicio.')
 
     def esta_vigente(self):
         ahora = timezone.now()
-        return self.activa and (self.fecha_inicio <= ahora <= self.fecha_fin)
+        if self.fecha_revocacion is not None:
+            return False
+        if self.inicio > ahora:
+            return False
+        if self.fin is not None and self.fin < ahora:
+            return False
+        return True
+
+    def save(self, *args, **kwargs):
+        self.full_clean()
+        super().save(*args, **kwargs)
 
     def __str__(self):
-        return f"Suplencia: {self.analista_titular.username} -> {self.analista_suplente.username}"
-
-
-
-
+        estado = 'Vigente' if self.esta_vigente() else 'No vigente'
+        return f'{self.usuario.nombre} -> {self.rol.nombre} ({estado})'
