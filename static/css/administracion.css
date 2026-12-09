@@ -1,0 +1,210 @@
+/* ==========================================================================
+   1. VARIABLES Y ESTILOS BASE DE LA VISTA DE ADMINISTRACIÓN (KAN-40)
+   ========================================================================== */
+:root {
+    --color-primario: #0F4C5C;
+    --color-primario-hover: #0B3A47;
+    --color-fondo: #F8FAFC;
+    --color-superficie: #FFFFFF;
+    --color-borde: #E2E8F0;
+    --color-texto: #1F2937;
+    --color-texto-suave: #4B5563;
+    --color-exito-bg: #ECFDF5;
+    --color-exito-texto: #065F46;
+    --color-error-bg: #FEF2F2;
+    --color-error-texto: #991B1B;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: "Segoe UI", Inter, Arial, sans-serif;
+    font-size: 15px;
+    line-height: 1.5;
+    color: var(--color-texto);
+    background-color: var(--color-fondo);
+}
+
+/* ==========================================================================
+   2. ENCABEZADO SUPERIOR COMPARTIDO
+   ========================================================================== */
+.topbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 14px 24px;
+    background-color: var(--color-superficie);
+    border-bottom: 1px solid var(--color-borde);
+}
+
+.topbar-marca {
+    font-weight: 700;
+    font-size: 18px;
+    color: var(--color-primario);
+}
+
+.topbar-usuario {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font-size: 14px;
+    color: var(--color-texto-suave);
+}
+
+.form-inline {
+    margin: 0;
+}
+
+/* ==========================================================================
+   3. CONTENEDOR PRINCIPAL Y PANELES
+   ========================================================================== */
+.contenedor-admin {
+    max-width: 1120px;
+    margin: 28px auto;
+    padding: 0 20px;
+    display: grid;
+    gap: 24px;
+}
+
+.contenedor-admin h1 {
+    margin: 0;
+    font-size: 24px;
+    color: var(--color-texto);
+}
+
+.panel-formulario,
+.panel-listado {
+    background-color: var(--color-superficie);
+    border: 1px solid var(--color-borde);
+    border-radius: 8px;
+    padding: 20px 24px;
+}
+
+.panel-formulario h2,
+.panel-listado h2 {
+    margin-top: 0;
+    margin-bottom: 16px;
+    font-size: 18px;
+    color: var(--color-primario);
+}
+
+/* ==========================================================================
+   4. CAMPOS DE FORMULARIO, BOTONES Y MENSAJES
+   ========================================================================== */
+.campo-grupo {
+    margin-bottom: 14px;
+}
+
+.campo-grupo label {
+    display: block;
+    font-weight: 600;
+    margin-bottom: 6px;
+}
+
+.form-control,
+.form-select {
+    width: 100%;
+    padding: 9px 12px;
+    border: 1px solid var(--color-borde);
+    border-radius: 6px;
+    font-size: 14px;
+    color: var(--color-texto);
+    background-color: var(--color-superficie);
+}
+
+.form-check-input {
+    width: 16px;
+    height: 16px;
+    margin-right: 8px;
+    vertical-align: middle;
+}
+
+.form-control:focus,
+.form-select:focus,
+.btn-primario:focus,
+.btn-secundario:focus {
+    outline: 2px solid var(--color-primario);
+    outline-offset: 2px;
+}
+
+.btn-primario {
+    background-color: var(--color-primario);
+    color: #FFFFFF;
+    border: none;
+    border-radius: 6px;
+    padding: 10px 18px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.btn-primario:hover {
+    background-color: var(--color-primario-hover);
+}
+
+.btn-secundario {
+    background-color: var(--color-superficie);
+    color: var(--color-primario);
+    border: 1px solid var(--color-primario);
+    border-radius: 6px;
+    padding: 6px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.btn-secundario:hover {
+    background-color: var(--color-fondo);
+}
+
+.mensajes {
+    display: grid;
+    gap: 10px;
+}
+
+.alerta {
+    padding: 12px 16px;
+    border-radius: 6px;
+    font-size: 14px;
+    border: 1px solid var(--color-borde);
+}
+
+.alerta-success {
+    background-color: var(--color-exito-bg);
+    color: var(--color-exito-texto);
+}
+
+.alerta-error {
+    background-color: var(--color-error-bg);
+    color: var(--color-error-texto);
+}
+
+.error-campo {
+    color: var(--color-error-texto);
+    font-size: 13px;
+    margin-top: 4px;
+}
+
+/* ==========================================================================
+   5. TABLA DE CUENTAS REGISTRADAS
+   ========================================================================== */
+.tabla-cuentas {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+}
+
+.tabla-cuentas th,
+.tabla-cuentas td {
+    text-align: left;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--color-borde);
+}
+
+.tabla-cuentas th {
+    background-color: var(--color-fondo);
+    font-weight: 700;
+}

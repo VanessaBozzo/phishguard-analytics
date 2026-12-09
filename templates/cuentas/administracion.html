@@ -1,0 +1,120 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <!-- ==================================================================
+         1. METADATOS Y HOJA DE ESTILOS EXTERNA SEPARADA
+         ================================================================== -->
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Administración de Cuentas - PhishGuard Analytics</title>
+    <link rel="stylesheet" href="{% static 'css/administracion.css' %}">
+</head>
+<body>
+    <!-- ==================================================================
+         2. ENCABEZADO SUPERIOR Y NAVEGACIÓN BÁSICA DE CUENTAS
+         ================================================================== -->
+    <header class="topbar">
+        <div class="topbar-marca">PhishGuard Analytics</div>
+        <div class="topbar-usuario">
+            <span>{{ request.user.nombre }} ({{ request.user.rol_principal }})</span>
+            <form action="{% url 'cuentas:logout' %}" method="post" class="form-inline">
+                {% csrf_token %}
+                <button type="submit" class="btn-secundario">Cerrar sesión</button>
+            </form>
+        </div>
+    </header>
+
+    <main class="contenedor-admin">
+        <h1>Alta previa y activación de trabajadores</h1>
+
+        <!-- ==============================================================
+             3. MENSAJES DE RETROALIMENTACIÓN DEL SERVIDOR
+             ============================================================== -->
+        {% if messages %}
+            <section class="mensajes" aria-label="Mensajes del sistema">
+                {% for message in messages %}
+                    <div class="alerta alerta-{{ message.tags }}">{{ message }}</div>
+                {% endfor %}
+            </section>
+        {% endif %}
+
+        <!-- ==============================================================
+             4. FORMULARIO DE ALTA PREVIA DE TRABAJADOR (KAN-40 / RF02)
+             ============================================================== -->
+        <section class="panel-formulario">
+            <h2>Registrar cuenta previa</h2>
+            <form method="post" novalidate>
+                {% csrf_token %}
+                {% if form.non_field_errors %}
+                    <div class="alerta alerta-error">{{ form.non_field_errors }}</div>
+                {% endif %}
+
+                {% for field in form %}
+                    <div class="campo-grupo">
+                        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                        {{ field }}
+                        {% if field.errors %}
+                            <div class="error-campo">{{ field.errors }}</div>
+                        {% endif %}
+                    </div>
+                {% endfor %}
+
+                <button type="submit" class="btn-primario">Guardar cuenta</button>
+            </form>
+        </section>
+
+        <!-- ==============================================================
+             5. LISTADO DE CUENTAS REGISTRADAS Y ACTIVACIÓN / DESACTIVACIÓN
+             ============================================================== -->
+        <section class="panel-listado">
+            <h2>Cuentas registradas</h2>
+            <table class="tabla-cuentas">
+                <thead>
+                    <tr>
+                        <th>Nombre</th>
+                        <th>Correo</th>
+                        <th>Área</th>
+                        <th>Perfil base</th>
+                        <th>Verificada</th>
+                        <th>Activa</th>
+                        <th>Acción</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for u in usuarios %}
+                        <tr>
+                            <td>{{ u.nombre }}</td>
+                            <td>{{ u.email }}</td>
+                            <td>{{ u.area|default:"Sin área" }}</td>
+                            <td>{{ u.rol_principal }}</td>
+                            <td>{% if u.identidad_verificada %}Sí{% else %}No{% endif %}</td>
+                            <td>{% if u.is_active %}Sí{% else %}No{% endif %}</td>
+                            <td>
+                                {% if u.pk == request.user.pk %}
+                                    <span>Cuenta actual</span>
+                                {% else %}
+                                    <form action="{% url 'cuentas:alternar_activacion_usuario' u.pk %}" method="post" class="form-inline">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn-secundario">
+                                            {% if u.is_active and u.identidad_verificada %}
+                                                Desactivar
+                                            {% else %}
+                                                Activar y verificar
+                                            {% endif %}
+                                        </button>
+                                    </form>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% empty %}
+                        <tr>
+                            <td colspan="7">No hay cuentas registradas todavía.</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </section>
+    </main>
+</body>
+</html>
