@@ -6,21 +6,37 @@ from functools import wraps
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import NoReverseMatch, reverse
+from django.utils import timezone
 from django.views.decorators.cache import cache_control
 from django.views.decorators.http import require_POST
 
-from .forms import FormularioAltaTrabajador, LoginForm
-from .models import Usuario
+from .forms import FormularioAltaTrabajador, FormularioSuplencia, LoginForm
+from .models import Habilitacion, Usuario
 
 
 # ==============================================================================
-# 2. ENRUTAMIENTO INICIAL POR PERFIL Y DECORADOR DE AUTORIZACIÓN (RNF01)
+# 2. ENRUTAMIENTO INICIAL POR PERFIL, REVOCACIÓN POR VENCIMIENTO Y RBAC (RNF01)
 # ==============================================================================
+def revocar_habilitaciones_vencidas(referencia_temporal=None):
+    """Revoca automáticamente suplencias/habilitaciones cuyo plazo fin ya venció."""
+    ahora = referencia_temporal or timezone.now()
+    vencidas = Habilitacion.objects.filter(
+        fecha_revocacion__isnull=True,
+        fin__isnull=False,
+        fin__lt=ahora,
+    )
+    cantidad = vencidas.count()
+    if cantidad:
+        vencidas.update(fecha_revocacion=ahora)
+    return cantidad
+
+
 def obtener_ruta_inicial(usuario):
     """Determina la ruta de inicio según el perfil activo del usuario (CU01)."""
+    revocar_habilitaciones_vencidas()
     if usuario.tiene_rol_vigente(Usuario.ROL_SUPERADMIN):
         candidatas = ['cuentas:administracion', 'cuentas:inicio']
     elif usuario.tiene_rol_vigente(Usuario.ROL_GERENCIA):
@@ -45,6 +61,7 @@ def requiere_rol(*roles_permitidos):
         @login_required
         @cache_control(no_cache=True, must_revalidate=True, no_store=True)
         def _wrapped_view(request, *args, **kwargs):
+            revocar_habilitaciones_vencidas()
             usuario = request.user
             if not usuario.is_active or not usuario.identidad_verificada:
                 logout(request)
@@ -66,6 +83,7 @@ def requiere_rol(*roles_permitidos):
 @cache_control(no_cache=True, must_revalidate=True, no_store=True)
 def login_view(request):
     """Vista UI01: Inicio de sesión institucional (RF01, HU01-CA1)."""
+    revocar_habilitaciones_vencidas()
     if request.user.is_authenticated:
         if request.user.is_active and request.user.identidad_verificada:
             return redirect(obtener_ruta_inicial(request.user))
@@ -121,47 +139,77 @@ def logout_view(request):
 @cache_control(no_cache=True, must_revalidate=True, no_store=True)
 def inicio_view(request):
     """Vista de aterrizaje autenticada mientras se integran las vistas UI02-UI08."""
+    revocar_habilitaciones_vencidas()
     return render(request, 'cuentas/inicio.html')
 
 
 # ==============================================================================
-# 4. VISTAS DE ALTA PREVIA Y ACTIVACIÓN DE TRABAJADORES (KAN-40 / RF02 / HU01)
+# 4. VISTAS DE ALTA PREVIA, ACTIVACIÓN Y SUPLENCIAS (KAN-40 / KAN-41 / RF02 / RF15)
 # ==============================================================================
 @requiere_rol(Usuario.ROL_SUPERADMIN)
 def administracion_view(request):
-    """Permite a Superadmin registrar altas previas de trabajadores y consultar cuentas."""
-    if request.method == 'POST':
-        form = FormularioAltaTrabajador(request.POST)
-        if form.is_valid():
-            password = form.cleaned_data.get('password')
-            nuevo_usuario = Usuario.objects.create_user(
-                email=form.cleaned_data['email'],
-                nombre=form.cleaned_data['nombre'].strip(),
-                password=password if password else None,
-                area=form.cleaned_data['area'],
-                rol_principal=form.cleaned_data['rol_principal'],
-                identidad_verificada=form.cleaned_data['identidad_verificada'],
-                is_active=form.cleaned_data['is_active'],
-            )
-            if not password:
-                nuevo_usuario.set_unusable_password()
-                nuevo_usuario.save(update_fields=['password'])
+    """Permite a Superadmin registrar altas previas, suplencias y consultar cuentas."""
+    form = FormularioAltaTrabajador()
+    form_suplencia = FormularioSuplencia()
 
-            messages.success(
-                request,
-                f'Cuenta registrada para {nuevo_usuario.nombre} ({nuevo_usuario.email}).',
-            )
-            return redirect('cuentas:administracion')
-    else:
-        form = FormularioAltaTrabajador()
+    if request.method == 'POST':
+        accion = request.POST.get('accion', 'alta_trabajador')
+
+        if accion == 'registrar_suplencia':
+            form_suplencia = FormularioSuplencia(request.POST)
+            if form_suplencia.is_valid():
+                try:
+                    habilitacion = Habilitacion(
+                        usuario=form_suplencia.cleaned_data['usuario'],
+                        rol=form_suplencia.cleaned_data['rol'],
+                        autorizador=request.user,
+                        motivo=form_suplencia.cleaned_data['motivo'],
+                        referencia_autorizacion=form_suplencia.cleaned_data['referencia_autorizacion'].strip(),
+                        inicio=form_suplencia.cleaned_data['inicio'],
+                        fin=form_suplencia.cleaned_data['fin'],
+                    )
+                    habilitacion.save()
+                except ValidationError as exc:
+                    form_suplencia.add_error(None, '; '.join(exc.messages))
+                else:
+                    messages.success(
+                        request,
+                        f'Suplencia registrada para {habilitacion.usuario.nombre} con rol {habilitacion.rol.nombre}.',
+                    )
+                    return redirect('cuentas:administracion')
+        else:
+            form = FormularioAltaTrabajador(request.POST)
+            if form.is_valid():
+                password = form.cleaned_data.get('password')
+                nuevo_usuario = Usuario.objects.create_user(
+                    email=form.cleaned_data['email'],
+                    nombre=form.cleaned_data['nombre'].strip(),
+                    password=password if password else None,
+                    area=form.cleaned_data['area'],
+                    rol_principal=form.cleaned_data['rol_principal'],
+                    identidad_verificada=form.cleaned_data['identidad_verificada'],
+                    is_active=form.cleaned_data['is_active'],
+                )
+                if not password:
+                    nuevo_usuario.set_unusable_password()
+                    nuevo_usuario.save(update_fields=['password'])
+
+                messages.success(
+                    request,
+                    f'Cuenta registrada para {nuevo_usuario.nombre} ({nuevo_usuario.email}).',
+                )
+                return redirect('cuentas:administracion')
 
     usuarios = Usuario.objects.select_related('area').order_by('nombre')
+    habilitaciones = Habilitacion.objects.select_related('usuario', 'rol', 'autorizador').order_by('-inicio')
     return render(
         request,
         'cuentas/administracion.html',
         {
             'form': form,
+            'form_suplencia': form_suplencia,
             'usuarios': usuarios,
+            'habilitaciones': habilitaciones,
         },
     )
 
@@ -182,4 +230,21 @@ def alternar_activacion_usuario_view(request, usuario_id):
 
     estado_texto = 'activada y verificada' if nuevo_estado else 'desactivada'
     messages.success(request, f'Cuenta de {objetivo.nombre} {estado_texto}.')
+    return redirect('cuentas:administracion')
+
+
+@require_POST
+@requiere_rol(Usuario.ROL_SUPERADMIN)
+def revocar_suplencia_view(request, habilitacion_id):
+    """Revoca manualmente una suplencia o habilitación vigente antes de su vencimiento (RF15)."""
+    habilitacion = get_object_or_404(Habilitacion, pk=habilitacion_id)
+    if habilitacion.fecha_revocacion is not None:
+        messages.info(request, 'Esta suplencia ya se encontraba revocada.')
+        return redirect('cuentas:administracion')
+
+    habilitacion.revocar()
+    messages.success(
+        request,
+        f'Suplencia de {habilitacion.usuario.nombre} ({habilitacion.rol.nombre}) revocada.',
+    )
     return redirect('cuentas:administracion')

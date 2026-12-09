@@ -89,18 +89,31 @@ class Usuario(AbstractUser):
             self.username = self.email
         super().save(*args, **kwargs)
 
-    def tiene_rol_vigente(self, nombre_rol):
+    def roles_vigentes(self):
         if not self.is_active or not self.identidad_verificada:
-            return False
-        if self.rol_principal == nombre_rol:
-            return True
+            return set()
         ahora = timezone.now()
-        return self.habilitaciones.filter(
-            rol__nombre=nombre_rol,
+        roles = {self.rol_principal}
+        habilitaciones_activas = self.habilitaciones.filter(
             fecha_revocacion__isnull=True,
             inicio__lte=ahora,
         ).filter(
             models.Q(fin__isnull=True) | models.Q(fin__gte=ahora)
+        ).select_related('rol')
+        for hab in habilitaciones_activas:
+            roles.add(hab.rol.nombre)
+        return roles
+
+    def tiene_rol_vigente(self, nombre_rol):
+        return nombre_rol in self.roles_vigentes()
+
+    def tiene_permiso(self, codigo_permiso):
+        roles = self.roles_vigentes()
+        if not roles:
+            return False
+        return RolPermiso.objects.filter(
+            rol__nombre__in=roles,
+            permiso__codigo=codigo_permiso,
         ).exists()
 
     def __str__(self):
@@ -193,7 +206,7 @@ class Habilitacion(models.Model):
     fecha_revocacion = models.DateTimeField(
         null=True,
         blank=True,
-        verbose_name='Fecha de revocación manual',
+        verbose_name='Fecha de revocación',
     )
 
     class Meta:
@@ -206,6 +219,9 @@ class Habilitacion(models.Model):
         if self.fin and self.fin <= self.inicio:
             raise ValidationError('La fecha de término debe ser posterior a la fecha de inicio.')
 
+    def esta_vencida(self):
+        return self.fin is not None and self.fin < timezone.now()
+
     def esta_vigente(self):
         ahora = timezone.now()
         if self.fecha_revocacion is not None:
@@ -215,6 +231,11 @@ class Habilitacion(models.Model):
         if self.fin is not None and self.fin < ahora:
             return False
         return True
+
+    def revocar(self, fecha=None):
+        if self.fecha_revocacion is None:
+            self.fecha_revocacion = fecha or timezone.now()
+            self.save(update_fields=['fecha_revocacion'])
 
     def save(self, *args, **kwargs):
         self.full_clean()

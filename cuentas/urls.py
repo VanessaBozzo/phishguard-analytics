@@ -7,7 +7,7 @@ from . import views
 
 
 # ==============================================================================
-# 2. RUTAS DE AUTENTICACIÓN, ATERRIZAJE Y ADMINISTRACIÓN DE CUENTAS (KAN-40)
+# 2. RUTAS DE AUTENTICACIÓN, ATERRIZAJE Y ADMINISTRACIÓN DE CUENTAS (KAN-40 / KAN-41)
 # ==============================================================================
 app_name = 'cuentas'
 
@@ -20,5 +20,10 @@ urlpatterns = [
         'usuarios/<int:usuario_id>/alternar/',
         views.alternar_activacion_usuario_view,
         name='alternar_activacion_usuario',
+    ),
+    path(
+        'suplencias/<int:habilitacion_id>/revocar/',
+        views.revocar_suplencia_view,
+        name='revocar_suplencia',
     ),
 ]

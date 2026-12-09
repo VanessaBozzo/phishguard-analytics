@@ -4,8 +4,9 @@
 from django import forms
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
+from django.utils import timezone
 
-from .models import Area, Usuario
+from .models import Area, Habilitacion, Rol, Usuario
 
 
 # ==============================================================================
@@ -142,5 +143,108 @@ class FormularioAltaTrabajador(forms.Form):
                     validate_password(password)
                 except ValidationError as exc:
                     self.add_error('password', exc)
+
+        return cleaned_data
+
+
+# ==============================================================================
+# 5. FORMULARIO PARA HABILITAR SUPLENCIAS TEMPORALES (KAN-41 / HU11 / RF15)
+# ==============================================================================
+class FormularioSuplencia(forms.Form):
+    """Registra una suplencia autorizada con cuenta propia del suplente y vigencia."""
+
+    usuario = forms.ModelChoiceField(
+        queryset=Usuario.objects.filter(is_active=True, identidad_verificada=True).order_by('nombre'),
+        label='Usuario suplente (cuenta propia)',
+        widget=forms.Select(attrs={'class': 'form-select'}),
+        error_messages={'required': 'Selecciona un usuario suplente activo y verificado.'},
+    )
+    rol = forms.ModelChoiceField(
+        queryset=Rol.objects.all().order_by('nombre'),
+        label='Rol a suplir',
+        widget=forms.Select(attrs={'class': 'form-select'}),
+        error_messages={'required': 'Selecciona el rol a habilitar durante la suplencia.'},
+    )
+    motivo = forms.CharField(
+        label='Motivo de la suplencia',
+        widget=forms.Textarea(
+            attrs={
+                'class': 'form-control',
+                'rows': 2,
+                'placeholder': 'Ej. Ausencia temporal por licencia o comisión de servicios',
+            }
+        ),
+        error_messages={'required': 'El motivo de la suplencia es obligatorio.'},
+    )
+    referencia_autorizacion = forms.CharField(
+        max_length=150,
+        required=False,
+        label='Referencia de autorización (opcional)',
+        widget=forms.TextInput(
+            attrs={
+                'class': 'form-control',
+                'placeholder': 'Ej. Solicitud / Ticket / Memorándum interno',
+            }
+        ),
+    )
+    inicio = forms.DateTimeField(
+        label='Inicio de vigencia',
+        initial=timezone.now,
+        widget=forms.DateTimeInput(
+            attrs={
+                'class': 'form-control',
+                'type': 'datetime-local',
+            },
+            format='%Y-%m-%dT%H:%M',
+        ),
+        input_formats=['%Y-%m-%dT%H:%M', '%Y-%m-%d %H:%M:%S', '%Y-%m-%d %H:%M'],
+        error_messages={'required': 'Indica la fecha y hora de inicio de la suplencia.'},
+    )
+    fin = forms.DateTimeField(
+        label='Fin de vigencia',
+        required=True,
+        widget=forms.DateTimeInput(
+            attrs={
+                'class': 'form-control',
+                'type': 'datetime-local',
+            },
+            format='%Y-%m-%dT%H:%M',
+        ),
+        input_formats=['%Y-%m-%dT%H:%M', '%Y-%m-%d %H:%M:%S', '%Y-%m-%d %H:%M'],
+        error_messages={'required': 'Indica la fecha y hora de término de la suplencia.'},
+    )
+
+    def clean_motivo(self):
+        motivo = self.cleaned_data['motivo'].strip()
+        if not motivo:
+            raise ValidationError('El motivo de la suplencia es obligatorio.')
+        return motivo
+
+    def clean(self):
+        cleaned_data = super().clean()
+        usuario = cleaned_data.get('usuario')
+        rol = cleaned_data.get('rol')
+        inicio = cleaned_data.get('inicio')
+        fin = cleaned_data.get('fin')
+
+        if inicio and fin and fin <= inicio:
+            self.add_error('fin', 'La fecha y hora de término debe ser posterior al inicio.')
+
+        if fin and fin <= timezone.now():
+            self.add_error('fin', 'La fecha y hora de término debe ser futura para activar la suplencia.')
+
+        if usuario and rol and inicio and fin and fin > inicio:
+            superposicion = Habilitacion.objects.filter(
+                usuario=usuario,
+                rol=rol,
+                fecha_revocacion__isnull=True,
+                inicio__lt=fin,
+                fin__gt=inicio,
+            ).exists()
+            if superposicion:
+                self.add_error(
+                    None,
+                    'Ya existe una habilitación activa o superpuesta para este usuario y rol en el período indicado.',
+                )
 
         return cleaned_data
