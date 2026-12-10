@@ -70,8 +70,6 @@ class Command(BaseCommand):
             (Usuario.ROL_GERENCIA, 'casos.indicadores'),
             (Usuario.ROL_SUPERADMIN, 'cuentas.administrar'),
             (Usuario.ROL_SUPERADMIN, 'casos.indicadores'),
-            (Usuario.ROL_SUPERADMIN, 'casos.bandeja_atencion'),
-            (Usuario.ROL_SUPERADMIN, 'casos.reportar_correo'),
         ]
         for rol_key, perm_codigo in matriz_rol_permiso:
             RolPermiso.objects.get_or_create(
