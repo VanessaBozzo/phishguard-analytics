@@ -14,13 +14,20 @@ Including another URLconf
     1. Import the include() function: from django.urls import include, path
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
+# ==============================================================================
+# 1. IMPORTACIONES DE ENRUTAMIENTO PRINCIPAL DEL PROYECTO
+# ==============================================================================
 from django.contrib import admin
 from django.shortcuts import redirect
 from django.urls import include, path
 
 
+# ==============================================================================
+# 2. RUTAS RAÍZ Y DELEGACIÓN A APLICACIONES (ADMIN, CUENTAS, CASOS)
+# ==============================================================================
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('cuentas/', include('cuentas.urls')),
+    path('casos/', include('casos.urls')),
     path('', lambda request: redirect('cuentas:login'), name='raiz'),
 ]

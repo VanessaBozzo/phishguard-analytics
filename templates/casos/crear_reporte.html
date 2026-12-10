@@ -1,0 +1,75 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Nuevo reporte de caso - PhishGuard Analytics</title>
+</head>
+<body>
+    <h1>Registrar reporte sospechoso</h1>
+
+    <p><a href="{% url 'casos:bandeja_casos' %}">Volver a la bandeja de casos</a></p>
+
+    {% if messages %}
+        <ul>
+            {% for message in messages %}
+                <li>{{ message }}</li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+
+    {% if form.non_field_errors %}
+        <div>
+            {% for error in form.non_field_errors %}
+                <p>{{ error }}</p>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    <form method="post" action="{% url 'casos:crear_reporte' %}">
+        {% csrf_token %}
+
+        <div>
+            <label for="{{ form.remitente.id_for_label }}">{{ form.remitente.label }}</label>
+            {{ form.remitente }}
+            {% for error in form.remitente.errors %}
+                <p>{{ error }}</p>
+            {% endfor %}
+        </div>
+
+        <div>
+            <label for="{{ form.asunto.id_for_label }}">{{ form.asunto.label }}</label>
+            {{ form.asunto }}
+            {% for error in form.asunto.errors %}
+                <p>{{ error }}</p>
+            {% endfor %}
+        </div>
+
+        <div>
+            <label for="{{ form.contenido_original.id_for_label }}">{{ form.contenido_original.label }}</label>
+            {{ form.contenido_original }}
+            {% for error in form.contenido_original.errors %}
+                <p>{{ error }}</p>
+            {% endfor %}
+        </div>
+
+        <div>
+            <label for="{{ form.motivo_sospecha.id_for_label }}">{{ form.motivo_sospecha.label }}</label>
+            {{ form.motivo_sospecha }}
+            {% for error in form.motivo_sospecha.errors %}
+                <p>{{ error }}</p>
+            {% endfor %}
+        </div>
+
+        <div>
+            <label for="{{ form.declaracion_exposicion.id_for_label }}">{{ form.declaracion_exposicion.label }}</label>
+            {{ form.declaracion_exposicion }}
+            {% for error in form.declaracion_exposicion.errors %}
+                <p>{{ error }}</p>
+            {% endfor %}
+        </div>
+
+        <button type="submit">Enviar reporte</button>
+    </form>
+</body>
+</html>
