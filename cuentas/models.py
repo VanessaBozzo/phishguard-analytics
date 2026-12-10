@@ -244,3 +244,29 @@ class Habilitacion(models.Model):
     def __str__(self):
         estado = 'Vigente' if self.esta_vigente() else 'No vigente'
         return f'{self.usuario.nombre} -> {self.rol.nombre} ({estado})'
+
+
+class EventoAuditoria(models.Model):
+    actor = models.ForeignKey(
+        Usuario,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='eventos_auditoria',
+        verbose_name='Actor',
+    )
+    fecha = models.DateTimeField(default=timezone.now, db_index=True, verbose_name='Fecha')
+    accion = models.CharField(max_length=80, verbose_name='Acción')
+    tipo_entidad = models.CharField(max_length=50, verbose_name='Tipo de entidad')
+    id_entidad_ref = models.CharField(max_length=50, verbose_name='Identificador de referencia')
+    detalle_tecnico = models.TextField(blank=True, default='', verbose_name='Detalle técnico')
+
+    class Meta:
+        db_table = 'evento_auditoria'
+        verbose_name = 'Evento de auditoría'
+        verbose_name_plural = 'Eventos de auditoría'
+        ordering = ['-fecha', '-id']
+
+    def __str__(self):
+        actor_label = self.actor.email if self.actor else 'sistema'
+        return f'[{self.accion}] {self.tipo_entidad}#{self.id_entidad_ref} por {actor_label}'

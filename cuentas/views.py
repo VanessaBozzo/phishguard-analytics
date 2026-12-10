@@ -7,6 +7,7 @@ from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
@@ -14,7 +15,19 @@ from django.views.decorators.cache import cache_control
 from django.views.decorators.http import require_POST
 
 from .forms import FormularioAltaTrabajador, FormularioSuplencia, LoginForm
-from .models import Habilitacion, Usuario
+from .models import EventoAuditoria, Habilitacion, Usuario
+
+
+def _registrar_evento_auditoria(actor, accion, tipo_entidad, id_entidad_ref, detalle_tecnico=''):
+    """Registra un evento de auditoría sin exponer contraseñas ni contenido sensible."""
+    actor_valido = actor if getattr(actor, 'is_authenticated', False) else None
+    EventoAuditoria.objects.create(
+        actor=actor_valido,
+        accion=accion,
+        tipo_entidad=tipo_entidad,
+        id_entidad_ref=str(id_entidad_ref),
+        detalle_tecnico=detalle_tecnico,
+    )
 
 
 # ==============================================================================
@@ -30,7 +43,19 @@ def revocar_habilitaciones_vencidas(referencia_temporal=None):
     )
     cantidad = vencidas.count()
     if cantidad:
-        vencidas.update(fecha_revocacion=ahora)
+        for hab in vencidas.select_related('usuario', 'rol'):
+            hab.fecha_revocacion = ahora
+            hab.save(update_fields=['fecha_revocacion'])
+            _registrar_evento_auditoria(
+                actor=None,
+                accion='SUPLENCIA_VENCIDA_REVOCADA',
+                tipo_entidad='Habilitacion',
+                id_entidad_ref=hab.pk,
+                detalle_tecnico=(
+                    f'usuario_id={hab.usuario_id}; rol={hab.rol.nombre}; '
+                    f'vencimiento={hab.fin.isoformat() if hab.fin else "N/A"}'
+                ),
+            )
     return cantidad
 
 
@@ -159,16 +184,27 @@ def administracion_view(request):
             form_suplencia = FormularioSuplencia(request.POST)
             if form_suplencia.is_valid():
                 try:
-                    habilitacion = Habilitacion(
-                        usuario=form_suplencia.cleaned_data['usuario'],
-                        rol=form_suplencia.cleaned_data['rol'],
-                        autorizador=request.user,
-                        motivo=form_suplencia.cleaned_data['motivo'],
-                        referencia_autorizacion=form_suplencia.cleaned_data['referencia_autorizacion'].strip(),
-                        inicio=form_suplencia.cleaned_data['inicio'],
-                        fin=form_suplencia.cleaned_data['fin'],
-                    )
-                    habilitacion.save()
+                    with transaction.atomic():
+                        habilitacion = Habilitacion(
+                            usuario=form_suplencia.cleaned_data['usuario'],
+                            rol=form_suplencia.cleaned_data['rol'],
+                            autorizador=request.user,
+                            motivo=form_suplencia.cleaned_data['motivo'],
+                            referencia_autorizacion=form_suplencia.cleaned_data['referencia_autorizacion'].strip(),
+                            inicio=form_suplencia.cleaned_data['inicio'],
+                            fin=form_suplencia.cleaned_data['fin'],
+                        )
+                        habilitacion.save()
+                        _registrar_evento_auditoria(
+                            actor=request.user,
+                            accion='SUPLENCIA_REGISTRADA',
+                            tipo_entidad='Habilitacion',
+                            id_entidad_ref=habilitacion.pk,
+                            detalle_tecnico=(
+                                f'usuario_id={habilitacion.usuario_id}; rol={habilitacion.rol.nombre}; '
+                                f'ref={habilitacion.referencia_autorizacion or "N/A"}'
+                            ),
+                        )
                 except ValidationError as exc:
                     form_suplencia.add_error(None, '; '.join(exc.messages))
                 else:
@@ -180,25 +216,42 @@ def administracion_view(request):
         else:
             form = FormularioAltaTrabajador(request.POST)
             if form.is_valid():
-                password = form.cleaned_data.get('password')
-                nuevo_usuario = Usuario.objects.create_user(
-                    email=form.cleaned_data['email'],
-                    nombre=form.cleaned_data['nombre'].strip(),
-                    password=password if password else None,
-                    area=form.cleaned_data['area'],
-                    rol_principal=form.cleaned_data['rol_principal'],
-                    identidad_verificada=form.cleaned_data['identidad_verificada'],
-                    is_active=form.cleaned_data['is_active'],
-                )
-                if not password:
-                    nuevo_usuario.set_unusable_password()
-                    nuevo_usuario.save(update_fields=['password'])
+                try:
+                    with transaction.atomic():
+                        password = form.cleaned_data.get('password')
+                        nuevo_usuario = Usuario.objects.create_user(
+                            email=form.cleaned_data['email'],
+                            nombre=form.cleaned_data['nombre'].strip(),
+                            password=password if password else None,
+                            area=form.cleaned_data['area'],
+                            rol_principal=form.cleaned_data['rol_principal'],
+                            identidad_verificada=form.cleaned_data['identidad_verificada'],
+                            is_active=form.cleaned_data['is_active'],
+                        )
+                        if not password:
+                            nuevo_usuario.set_unusable_password()
+                            nuevo_usuario.save(update_fields=['password'])
 
-                messages.success(
-                    request,
-                    f'Cuenta registrada para {nuevo_usuario.nombre} ({nuevo_usuario.email}).',
-                )
-                return redirect('cuentas:administracion')
+                        _registrar_evento_auditoria(
+                            actor=request.user,
+                            accion='CUENTA_CREADA',
+                            tipo_entidad='Usuario',
+                            id_entidad_ref=nuevo_usuario.pk,
+                            detalle_tecnico=(
+                                f'rol_principal={nuevo_usuario.rol_principal}; '
+                                f'area_id={nuevo_usuario.area_id or "N/A"}; '
+                                f'is_active={nuevo_usuario.is_active}; '
+                                f'identidad_verificada={nuevo_usuario.identidad_verificada}'
+                            ),
+                        )
+                except ValidationError as exc:
+                    form.add_error(None, '; '.join(exc.messages))
+                else:
+                    messages.success(
+                        request,
+                        f'Cuenta registrada para {nuevo_usuario.nombre} ({nuevo_usuario.email}).',
+                    )
+                    return redirect('cuentas:administracion')
 
     usuarios = Usuario.objects.select_related('area').order_by('nombre')
     habilitaciones = Habilitacion.objects.select_related('usuario', 'rol', 'autorizador').order_by('-inicio')
@@ -224,9 +277,20 @@ def alternar_activacion_usuario_view(request, usuario_id):
         return redirect('cuentas:administracion')
 
     nuevo_estado = not (objetivo.is_active and objetivo.identidad_verificada)
-    objetivo.is_active = nuevo_estado
-    objetivo.identidad_verificada = nuevo_estado
-    objetivo.save(update_fields=['is_active', 'identidad_verificada'])
+    with transaction.atomic():
+        objetivo.is_active = nuevo_estado
+        objetivo.identidad_verificada = nuevo_estado
+        objetivo.save(update_fields=['is_active', 'identidad_verificada'])
+        _registrar_evento_auditoria(
+            actor=request.user,
+            accion='CUENTA_ACTIVADA' if nuevo_estado else 'CUENTA_DESACTIVADA',
+            tipo_entidad='Usuario',
+            id_entidad_ref=objetivo.pk,
+            detalle_tecnico=(
+                f'is_active={objetivo.is_active}; '
+                f'identidad_verificada={objetivo.identidad_verificada}'
+            ),
+        )
 
     estado_texto = 'activada y verificada' if nuevo_estado else 'desactivada'
     messages.success(request, f'Cuenta de {objetivo.nombre} {estado_texto}.')
@@ -242,7 +306,18 @@ def revocar_suplencia_view(request, habilitacion_id):
         messages.info(request, 'Esta suplencia ya se encontraba revocada.')
         return redirect('cuentas:administracion')
 
-    habilitacion.revocar()
+    with transaction.atomic():
+        habilitacion.revocar()
+        _registrar_evento_auditoria(
+            actor=request.user,
+            accion='SUPLENCIA_REVOCADA',
+            tipo_entidad='Habilitacion',
+            id_entidad_ref=habilitacion.pk,
+            detalle_tecnico=(
+                f'usuario_id={habilitacion.usuario_id}; rol={habilitacion.rol.nombre}'
+            ),
+        )
+
     messages.success(
         request,
         f'Suplencia de {habilitacion.usuario.nombre} ({habilitacion.rol.nombre}) revocada.',
