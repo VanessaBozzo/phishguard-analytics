@@ -1,0 +1,159 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Caso {{ caso.codigo }} - PhishGuard Analytics</title>
+</head>
+<body>
+    <h1>Detalle del caso {{ caso.codigo }}</h1>
+
+    <p><a href="{% url 'casos:bandeja_casos' %}">Volver a la bandeja de casos</a></p>
+
+    {% if messages %}
+        <ul>
+            {% for message in messages %}
+                <li>{{ message }}</li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+
+    <h2>Información general</h2>
+    <ul>
+        <li><strong>Código:</strong> {{ caso.codigo }}</li>
+        <li><strong>Estado:</strong> {{ caso.estado }}</li>
+        <li><strong>Prioridad:</strong> {{ caso.prioridad }}</li>
+        <li><strong>Área de reporte:</strong> {{ caso.area_reporte }}</li>
+        <li><strong>Autor:</strong> {{ caso.autor }}</li>
+        <li><strong>Fecha de recepción:</strong> {{ caso.fecha_recepcion|date:"d-m-Y H:i" }}</li>
+        {% if caso.primera_atencion %}
+            <li><strong>Primera atención:</strong> {{ caso.primera_atencion|date:"d-m-Y H:i" }}</li>
+        {% endif %}
+        {% if caso.fecha_cierre %}
+            <li><strong>Fecha de cierre:</strong> {{ caso.fecha_cierre|date:"d-m-Y H:i" }}</li>
+        {% endif %}
+        <li><strong>Remitente:</strong> {{ caso.remitente|default:"No informado" }}</li>
+        <li><strong>Asunto:</strong> {{ caso.asunto|default:"Sin asunto" }}</li>
+        <li><strong>Declaración de exposición:</strong> {{ caso.declaracion_exposicion }}</li>
+        <li><strong>Motivo de sospecha:</strong> {{ caso.motivo_sospecha|default:"Sin detalle" }}</li>
+    </ul>
+
+    <h2>Contenido original</h2>
+    <pre>{{ caso.contenido_original }}</pre>
+
+    <h2>Enlaces detectados</h2>
+    {% if caso.enlaces_detectados.all %}
+        <ul>
+            {% for enlace in caso.enlaces_detectados.all %}
+                <li>{{ enlace.direccion }} ({{ enlace.procedencia }})</li>
+            {% endfor %}
+        </ul>
+    {% else %}
+        <p>No se registraron enlaces en este caso.</p>
+    {% endif %}
+
+    <h2>Análisis preliminares</h2>
+    {% if caso.analisis_preliminares.all %}
+        <ul>
+            {% for analisis in caso.analisis_preliminares.all %}
+                <li>
+                    <strong>{{ analisis.origen }}</strong> — {{ analisis.estado }}
+                    ({{ analisis.inicio|date:"d-m-Y H:i" }})
+                    {% if analisis.explicacion %}<br>{{ analisis.explicacion }}{% endif %}
+                </li>
+            {% endfor %}
+        </ul>
+    {% else %}
+        <p>Sin análisis preliminares registrados.</p>
+    {% endif %}
+
+    <h2>Historial de asignaciones</h2>
+    {% if caso.asignaciones.all %}
+        <ul>
+            {% for asignacion in caso.asignaciones.all %}
+                <li>
+                    Responsable: {{ asignacion.responsable }} —
+                    Inicio: {{ asignacion.inicio|date:"d-m-Y H:i" }}
+                    {% if asignacion.fin %}
+                        — Fin: {{ asignacion.fin|date:"d-m-Y H:i" }}
+                    {% else %}
+                        — <strong>Activa</strong>
+                    {% endif %}
+                </li>
+            {% endfor %}
+        </ul>
+    {% else %}
+        <p>Sin asignaciones registradas.</p>
+    {% endif %}
+
+    <h2>Solicitudes de antecedentes</h2>
+    {% if caso.solicitudes_antecedentes.all %}
+        <ul>
+            {% for solicitud in caso.solicitudes_antecedentes.all %}
+                <li>
+                    [ID {{ solicitud.pk }}] <strong>{{ solicitud.estado }}</strong> —
+                    Vence: {{ solicitud.fecha_vencimiento|date:"d-m-Y H:i" }}<br>
+                    {{ solicitud.descripcion }}
+                </li>
+            {% endfor %}
+        </ul>
+    {% else %}
+        <p>No hay solicitudes de antecedentes.</p>
+    {% endif %}
+
+    <h2>Aportes de antecedentes</h2>
+    {% if caso.aportes_antecedentes.all %}
+        <ul>
+            {% for aporte in caso.aportes_antecedentes.all %}
+                <li>
+                    {{ aporte.fecha|date:"d-m-Y H:i" }} — {{ aporte.autor }}:
+                    <p>{{ aporte.contenido }}</p>
+                </li>
+            {% endfor %}
+        </ul>
+    {% else %}
+        <p>No hay aportes registrados.</p>
+    {% endif %}
+
+    {% if caso.estado != 'Cerrado' %}
+        <h3>Aportar antecedente</h3>
+        <form method="post" action="{% url 'casos:aportar_antecedente' pk=caso.pk %}">
+            {% csrf_token %}
+            <div>
+                <label for="id_solicitud_id">ID de solicitud vinculada (opcional):</label>
+                <input type="number" name="solicitud_id" id="id_solicitud_id" min="1">
+            </div>
+            <div>
+                <label for="{{ form_aporte.contenido.id_for_label }}">{{ form_aporte.contenido.label }}</label>
+                {{ form_aporte.contenido }}
+            </div>
+            <button type="submit">Enviar antecedente</button>
+        </form>
+    {% endif %}
+
+    {% if es_analista %}
+        {% if caso.estado != 'Cerrado' %}
+            <h3>Solicitar antecedente al colaborador</h3>
+            <form method="post" action="{% url 'casos:solicitar_antecedente' pk=caso.pk %}">
+                {% csrf_token %}
+                {{ form_solicitud.as_p }}
+                <button type="submit">Registrar solicitud</button>
+            </form>
+        {% endif %}
+
+        <h3>Resolución del caso</h3>
+        {% if resolucion_existente %}
+            <p><strong>Conclusión:</strong> {{ resolucion_existente.conclusion }}</p>
+            <p><strong>Analista:</strong> {{ resolucion_existente.analista }} ({{ resolucion_existente.fecha|date:"d-m-Y H:i" }})</p>
+            <p><strong>Fundamento:</strong> {{ resolucion_existente.fundamento }}</p>
+            <p><strong>Recomendaciones:</strong> {{ resolucion_existente.recomendaciones }}</p>
+        {% else %}
+            <form method="post" action="{% url 'casos:resolver_caso' pk=caso.pk %}">
+                {% csrf_token %}
+                {{ form_resolucion.as_p }}
+                <button type="submit">Emitir resolución y cerrar caso</button>
+            </form>
+        {% endif %}
+    {% endif %}
+</body>
+</html>

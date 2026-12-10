@@ -1,0 +1,58 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Bandeja de casos - PhishGuard Analytics</title>
+</head>
+<body>
+    {% if es_analista %}
+        <h1>Bandeja de atención de casos</h1>
+    {% else %}
+        <h1>Mis reportes de phishing</h1>
+    {% endif %}
+
+    <p><a href="{% url 'casos:crear_reporte' %}">Registrar nuevo reporte</a></p>
+
+    {% if messages %}
+        <ul>
+            {% for message in messages %}
+                <li>{{ message }}</li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+
+    {% if casos %}
+        <table>
+            <thead>
+                <tr>
+                    <th>Código</th>
+                    <th>Asunto</th>
+                    <th>Remitente</th>
+                    <th>Área</th>
+                    <th>Estado</th>
+                    <th>Prioridad</th>
+                    <th>Recepción</th>
+                    <th>Acción</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for caso in casos %}
+                    <tr>
+                        <td>{{ caso.codigo }}</td>
+                        <td>{{ caso.asunto|default:"Sin asunto" }}</td>
+                        <td>{{ caso.remitente|default:"No informado" }}</td>
+                        <td>{{ caso.area_reporte }}</td>
+                        <td>{{ caso.estado }}</td>
+                        <td>{{ caso.prioridad }}</td>
+                        <td>{{ caso.fecha_recepcion|date:"d-m-Y H:i" }}</td>
+                        <td><a href="{% url 'casos:detalle_caso' pk=caso.pk %}">Ver detalle</a></td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% else %}
+        <p>No hay casos registrados para mostrar.</p>
+    {% endif %}
+</body>
+</html>
