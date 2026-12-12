@@ -1,22 +1,25 @@
 # ==============================================================================
-# 1. IMPORTACIONES DE VISTAS DJANGO, MODELOS Y FORMULARIOS DE CASOS
+# 1. IMPORTACIONES DE VISTAS, MODELOS, FORMULARIOS Y UTILIDADES DE CASOS
 # ==============================================================================
+from datetime import timedelta
 import re
 
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
+from django.db.models import Prefetch, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.views.decorators.cache import cache_control
+from django.views.decorators.http import require_POST
 
-from .forms import (
-    AporteAntecedenteForm,
-    ReporteCasoForm,
-    ResolucionCasoForm,
-    SolicitudAntecedenteForm,
-)
+from cuentas.models import EventoAuditoria, Usuario
+
+from .forms import ReporteCasoForm, SolicitudAntecedenteForm
 from .models import (
+    AnalisisPreliminar,
     AporteAntecedente,
     AsignacionCaso,
     Caso,
@@ -25,106 +28,230 @@ from .models import (
     SolicitudAntecedente,
 )
 
-URL_REGEX = re.compile(r'https?://[^\s<>"\')]+', re.IGNORECASE)
+User = get_user_model()
+
+URL_REGEX = re.compile(r'https?://[^\s<>"\']+|www\.[^\s<>"\']+', re.IGNORECASE)
 
 
 # ==============================================================================
-# 2. FUNCIONES AUXILIARES DE PERMISOS Y EXTRACCIÓN DE ENLACES
+# 2. FUNCIONES AUXILIARES DE PERMISOS, AUDITORÍA Y EXTRACCIÓN DE ENLACES
 # ==============================================================================
-def _extraer_y_guardar_enlaces(caso, texto):
+def _registrar_evento_caso(actor, accion, id_entidad_ref, detalle_tecnico=''):
+    """Registra eventos de auditoría sin incluir contenido completo de correos."""
+    actor_valido = actor if getattr(actor, 'is_authenticated', False) else None
+    EventoAuditoria.objects.create(
+        actor=actor_valido,
+        accion=accion,
+        tipo_entidad='Caso',
+        id_entidad_ref=str(id_entidad_ref),
+        detalle_tecnico=detalle_tecnico,
+    )
+
+
+def _es_analista_o_reemplazo(usuario):
+    """Verifica si el usuario posee rol vigente de Analista o Superadmin."""
+    if not usuario or not usuario.is_authenticated:
+        return False
+    if not usuario.is_active or not getattr(usuario, 'identidad_verificada', False):
+        return False
+    return (
+        usuario.tiene_rol_vigente(Usuario.ROL_ANALISTA)
+        or usuario.tiene_rol_vigente(Usuario.ROL_SUPERADMIN)
+        or usuario.tiene_permiso('casos.bandeja_casos')
+        or usuario.tiene_permiso('casos.bandeja_atencion')
+    )
+
+
+def _extraer_y_guardar_enlaces(caso, texto, procedencia):
+    """Extrae URLs de texto como cadenas inactivas sin ejecutar ni visitar enlaces."""
     if not texto:
-        return
-    enlaces = []
+        return 0
+    encontrados = []
     vistos = set()
-    for match in URL_REGEX.findall(texto):
-        limpia = match.rstrip('.,;:')
+    for coincidencia in URL_REGEX.findall(texto):
+        limpia = coincidencia.rstrip('.,;:!?)]}')
         if limpia and limpia not in vistos:
             vistos.add(limpia)
-            enlaces.append(
+            encontrados.append(
                 EnlaceDetectado(
                     caso=caso,
                     direccion=limpia,
-                    procedencia=EnlaceDetectado.PROCEDENCIA_CUERPO,
+                    procedencia=procedencia,
                 )
             )
-    if enlaces:
-        EnlaceDetectado.objects.bulk_create(enlaces)
+    if encontrados:
+        EnlaceDetectado.objects.bulk_create(encontrados)
+    return len(encontrados)
 
 
-def _puede_gestionar_casos(usuario):
-    if getattr(usuario, 'is_superuser', False):
-        return False
-    if hasattr(usuario, 'tiene_permiso'):
-        return usuario.tiene_permiso('casos.bandeja_atencion') or usuario.tiene_permiso('casos.gestionar')
-    return False
+def _calcular_prioridad_inicial(caso):
+    """Asigna prioridad inicial según exposición declarada y señales evidentes."""
+    if caso.declaracion_exposicion in (
+        Caso.EXPOSICION_CLIC,
+        Caso.EXPOSICION_DESCARGA,
+        Caso.EXPOSICION_DATOS,
+    ):
+        return Caso.PRIORIDAD_ALTA
+    if caso.enlaces_detectados.exists():
+        return Caso.PRIORIDAD_MEDIA
+    return Caso.PRIORIDAD_BAJA
+
+
+def _asignacion_activa(caso):
+    """Retorna la asignación vigente del caso si existe."""
+    return caso.asignaciones.filter(fin__isnull=True).select_related('responsable').first()
 
 
 # ==============================================================================
-# 3. VISTAS DE REPORTE, BANDEJA, DETALLE, ANTECEDENTES Y RESOLUCIÓN
+# 3. VISTAS DE REPORTE, BANDEJA Y DETALLE DE CASO (RF03–RF11 / HU02–HU08)
 # ==============================================================================
 @login_required
+@cache_control(no_cache=True, must_revalidate=True, no_store=True)
 def crear_reporte(request):
-    """Registra un nuevo caso sospechoso y extrae enlaces del contenido ingresado."""
+    """Permite a un colaborador o usuario autenticado registrar un reporte sospechoso."""
+    if not request.user.is_active or not getattr(request.user, 'identidad_verificada', False):
+        raise PermissionDenied('Tu cuenta no está habilitada para reportar casos.')
+
+    caso_previo = None
+    caso_anterior_id = request.GET.get('caso_anterior') or request.POST.get('caso_anterior')
+    if caso_anterior_id:
+        caso_previo = get_object_or_404(Caso, pk=caso_anterior_id, autor=request.user)
+
     if request.method == 'POST':
         form = ReporteCasoForm(request.POST)
         if form.is_valid():
-            try:
-                with transaction.atomic():
-                    caso = form.save(commit=False)
-                    caso.autor = request.user
-                    if getattr(request.user, 'area_id', None):
-                        caso.area_reporte = request.user.area
-                    caso.save()
-                    _extraer_y_guardar_enlaces(caso, caso.contenido_original)
-                messages.success(request, f'Reporte registrado con código {caso.codigo}.')
-                return redirect('casos:detalle_caso', pk=caso.pk)
-            except ValidationError as exc:
-                form.add_error(None, exc)
+            with transaction.atomic():
+                caso = form.save(commit=False)
+                caso.autor = request.user
+                if getattr(request.user, 'area_id', None):
+                    caso.area_reporte_id = request.user.area_id
+                if caso_previo is not None:
+                    caso.caso_anterior = caso_previo
+                caso.estado = Caso.ESTADO_RECIBIDO
+                caso.save()
+
+                _extraer_y_guardar_enlaces(
+                    caso=caso,
+                    texto=caso.contenido_original,
+                    procedencia=EnlaceDetectado.PROCEDENCIA_CUERPO,
+                )
+                if caso.remitente:
+                    _extraer_y_guardar_enlaces(
+                        caso=caso,
+                        texto=caso.remitente,
+                        procedencia=EnlaceDetectado.PROCEDENCIA_ENCABEZADO,
+                    )
+
+                caso.prioridad = _calcular_prioridad_inicial(caso)
+                caso.save(update_fields=['prioridad'])
+
+                AnalisisPreliminar.objects.create(
+                    caso=caso,
+                    origen=AnalisisPreliminar.ORIGEN_REGLAS,
+                    estado=AnalisisPreliminar.ESTADO_PENDIENTE,
+                    explicacion='Reporte registrado en espera de análisis preliminar.',
+                )
+
+                _registrar_evento_caso(
+                    actor=request.user,
+                    accion='CASO_CREADO',
+                    id_entidad_ref=caso.pk,
+                    detalle_tecnico=(
+                        f'codigo={caso.codigo}; prioridad={caso.prioridad}; '
+                        f'caso_anterior_id={caso.caso_anterior_id or "None"}'
+                    ),
+                )
+
+            messages.success(
+                request,
+                f'Reporte registrado correctamente con el código {caso.codigo}.',
+            )
+            return redirect('casos:detalle_caso', pk=caso.pk)
     else:
         form = ReporteCasoForm()
 
-    return render(request, 'casos/crear_reporte.html', {'form': form})
+    return render(
+        request,
+        'casos/crear_reporte.html',
+        {
+            'form': form,
+            'caso_previo': caso_previo,
+        },
+    )
 
 
 @login_required
+@cache_control(no_cache=True, must_revalidate=True, no_store=True)
 def bandeja_casos(request):
-    """Muestra casos propios para colaboradores o casos activos/asignables para analistas."""
-    if _puede_gestionar_casos(request.user):
-        casos = Caso.objects.select_related('autor', 'area_reporte').prefetch_related('asignaciones')
+    """Muestra casos propios para colaboradores o la bandeja de gestión para analistas."""
+    es_analista = _es_analista_o_reemplazo(request.user)
+    if es_analista:
+        qs = Caso.objects.all()
     else:
-        casos = Caso.objects.filter(autor=request.user).select_related('area_reporte')
+        qs = Caso.objects.filter(autor=request.user)
+
+    estado_filtro = (request.GET.get('estado') or '').strip()
+    prioridad_filtro = (request.GET.get('prioridad') or '').strip()
+    consulta_filtro = (request.GET.get('q') or '').strip()
+
+    if estado_filtro:
+        qs = qs.filter(estado=estado_filtro)
+    if prioridad_filtro:
+        qs = qs.filter(prioridad=prioridad_filtro)
+    if consulta_filtro:
+        qs = qs.filter(
+            Q(codigo__icontains=consulta_filtro)
+            | Q(asunto__icontains=consulta_filtro)
+            | Q(remitente__icontains=consulta_filtro)
+        )
+
+    casos = qs.select_related('autor', 'area_reporte', 'caso_anterior').prefetch_related(
+        Prefetch(
+            'asignaciones',
+            queryset=AsignacionCaso.objects.filter(fin__isnull=True).select_related('responsable'),
+            to_attr='asignaciones_activas',
+        ),
+        'solicitudes_antecedentes',
+    )
 
     return render(
         request,
         'casos/bandeja_casos.html',
         {
             'casos': casos,
-            'es_analista': _puede_gestionar_casos(request.user),
+            'es_analista': es_analista,
+            'estado_filtro': estado_filtro,
+            'prioridad_filtro': prioridad_filtro,
+            'consulta_filtro': consulta_filtro,
+            'estados_choices': Caso.ESTADOS_CHOICES,
+            'prioridades_choices': Caso.PRIORIDADES_CHOICES,
         },
     )
 
 
 @login_required
+@cache_control(no_cache=True, must_revalidate=True, no_store=True)
 def detalle_caso(request, pk):
-    """Muestra el detalle de un caso y permite aportar antecedentes o gestionar cierre."""
+    """Muestra el detalle de un caso respetando propiedad (colaborador) o rol de gestión."""
     caso = get_object_or_404(
-        Caso.objects.select_related('autor', 'area_reporte', 'caso_anterior').prefetch_related(
-            'enlaces_detectados',
-            'analisis_preliminares',
-            'asignaciones__responsable',
-            'solicitudes_antecedentes',
-            'aportes_antecedentes__autor',
-        ),
+        Caso.objects.select_related('autor', 'area_reporte', 'caso_anterior'),
         pk=pk,
     )
-    es_analista = _puede_gestionar_casos(request.user)
+    es_analista = _es_analista_o_reemplazo(request.user)
     if not es_analista and caso.autor_id != request.user.pk:
-        raise PermissionDenied('No tienes permiso para ver este caso.')
+        raise PermissionDenied('No tienes permiso para acceder a este caso.')
 
-    form_aporte = AporteAntecedenteForm()
-    form_solicitud = SolicitudAntecedenteForm()
-    form_resolucion = ResolucionCasoForm()
-    resolucion_existente = Resolucion.objects.filter(caso=caso).first()
+    resolucion_existente = Resolucion.objects.filter(caso=caso).select_related('analista').first()
+    analistas_disponibles = (
+        User.objects.filter(is_active=True, identidad_verificada=True)
+        .filter(
+            Q(rol_principal=Usuario.ROL_ANALISTA)
+            | Q(rol_principal=Usuario.ROL_SUPERADMIN)
+        )
+        .order_by('nombre')
+        if es_analista
+        else User.objects.none()
+    )
 
     return render(
         request,
@@ -132,110 +259,321 @@ def detalle_caso(request, pk):
         {
             'caso': caso,
             'es_analista': es_analista,
-            'form_aporte': form_aporte,
-            'form_solicitud': form_solicitud,
-            'form_resolucion': form_resolucion,
-            'resolucion_existente': resolucion_existente,
+            'form_solicitud': SolicitudAntecedenteForm(),
+            'enlaces': caso.enlaces_detectados.all(),
+            'analisis_list': caso.analisis_preliminares.all(),
+            'asignaciones': caso.asignaciones.select_related('responsable', 'autor_cambio'),
+            'asignacion_activa': _asignacion_activa(caso),
+            'solicitudes': caso.solicitudes_antecedentes.select_related('solicitante'),
+            'aportes': caso.aportes_antecedentes.select_related('autor', 'solicitud'),
+            'resolucion': resolucion_existente,
+            'revisiones_posteriores': caso.revisiones_posteriores.all(),
+            'analistas_disponibles': analistas_disponibles,
         },
     )
 
 
+# ==============================================================================
+# 4. ASIGNACIÓN, TRANSFERENCIA, ANTECEDENTES Y RESOLUCIÓN DE CASOS (RF07–RF11)
+# ==============================================================================
+@require_POST
 @login_required
-def solicitar_antecedente(request, pk):
-    """Registra una solicitud de antecedente adicional sobre un caso."""
-    if not _puede_gestionar_casos(request.user):
-        raise PermissionDenied('No tienes permiso para solicitar antecedentes.')
+def tomar_o_transferir_caso(request, pk):
+    """Asigna o transfiere el responsable activo de un caso (RF07 / HU05)."""
+    if not _es_analista_o_reemplazo(request.user):
+        raise PermissionDenied('Solo un analista o usuario habilitado puede asignar casos.')
 
     caso = get_object_or_404(Caso, pk=pk)
-    if request.method == 'POST':
-        form = SolicitudAntecedenteForm(request.POST)
-        if form.is_valid():
-            try:
-                with transaction.atomic():
-                    solicitud = form.save(commit=False)
-                    solicitud.caso = caso
-                    solicitud.solicitante = request.user
-                    solicitud.save()
-                    if caso.estado == Caso.ESTADO_RECIBIDO:
-                        caso.estado = Caso.ESTADO_EN_REVISION
-                        if not caso.primera_atencion:
-                            caso.primera_atencion = timezone.now()
-                        caso.save()
-                messages.success(request, 'Solicitud de antecedente registrada.')
-            except ValidationError as exc:
-                messages.error(request, str(exc))
-        else:
-            messages.error(request, 'Revisa los datos ingresados en la solicitud de antecedente.')
-
-    return redirect('casos:detalle_caso', pk=caso.pk)
-
-
-@login_required
-def aportar_antecedente(request, pk):
-    """Registra un aporte de antecedente enviado por el autor del caso o analista habilitado."""
-    caso = get_object_or_404(Caso, pk=pk)
-    if not _puede_gestionar_casos(request.user) and caso.autor_id != request.user.pk:
-        raise PermissionDenied('No tienes permiso para aportar antecedentes en este caso.')
-
-    if request.method == 'POST':
-        form = AporteAntecedenteForm(request.POST)
-        if form.is_valid():
-            try:
-                with transaction.atomic():
-                    aporte = form.save(commit=False)
-                    aporte.caso = caso
-                    aporte.autor = request.user
-                    solicitud_id = request.POST.get('solicitud_id')
-                    if solicitud_id:
-                        solicitud = get_object_or_404(SolicitudAntecedente, pk=solicitud_id, caso=caso)
-                        aporte.solicitud = solicitud
-                        if solicitud.estado == SolicitudAntecedente.ESTADO_PENDIENTE:
-                            solicitud.estado = SolicitudAntecedente.ESTADO_RESPONDIDA
-                            solicitud.save()
-                    aporte.save()
-                    _extraer_y_guardar_enlaces(caso, aporte.contenido)
-                messages.success(request, 'Antecedente agregado al caso.')
-            except ValidationError as exc:
-                messages.error(request, str(exc))
-        else:
-            messages.error(request, 'El antecedente no es válido.')
-
-    return redirect('casos:detalle_caso', pk=caso.pk)
-
-
-@login_required
-def resolver_caso(request, pk):
-    """Registra la resolución final y marca el caso como cerrado."""
-    if not _puede_gestionar_casos(request.user):
-        raise PermissionDenied('No tienes permiso para resolver casos.')
-
-    caso = get_object_or_404(Caso, pk=pk)
-    if hasattr(caso, 'resolucion'):
-        messages.warning(request, 'Este caso ya cuenta con una resolución registrada.')
+    if Resolucion.objects.filter(caso=caso).exists() or caso.estado == Caso.ESTADO_CERRADO:
+        messages.error(request, 'No es posible reasignar un caso ya cerrado.')
         return redirect('casos:detalle_caso', pk=caso.pk)
 
-    if request.method == 'POST':
-        form = ResolucionCasoForm(request.POST)
-        if form.is_valid():
-            try:
-                with transaction.atomic():
-                    resolucion = form.save(commit=False)
-                    resolucion.caso = caso
-                    resolucion.analista = request.user
-                    resolucion.save()
+    responsable_id = request.POST.get('responsable_id')
+    if responsable_id:
+        nuevo_responsable = get_object_or_404(
+            User,
+            pk=responsable_id,
+            is_active=True,
+            identidad_verificada=True,
+        )
+    else:
+        nuevo_responsable = request.user
 
-                    ahora = timezone.now()
-                    if not caso.primera_atencion:
-                        caso.primera_atencion = ahora
-                    caso.estado = Caso.ESTADO_CERRADO
-                    caso.fecha_cierre = resolucion.fecha or ahora
-                    caso.save()
+    motivo = (request.POST.get('motivo') or '').strip()
+    if not motivo:
+        motivo = (
+            'Toma de caso para atención inicial'
+            if nuevo_responsable.pk == request.user.pk
+            else 'Transferencia de responsabilidad entre analistas'
+        )
 
-                    AsignacionCaso.objects.filter(caso=caso, fin__isnull=True).update(fin=ahora)
-                messages.success(request, f'Caso {caso.codigo} cerrado con resolución.')
-            except ValidationError as exc:
-                messages.error(request, str(exc))
-        else:
-            messages.error(request, 'Completa todos los campos obligatorios de la resolución.')
+    ahora = timezone.now()
+    with transaction.atomic():
+        caso_bloqueado = Caso.objects.select_for_update().get(pk=caso.pk)
+        actual = _asignacion_activa(caso_bloqueado)
+        if actual and actual.responsable_id == nuevo_responsable.pk:
+            messages.info(request, f'{nuevo_responsable.nombre} ya es el responsable activo del caso.')
+            return redirect('casos:detalle_caso', pk=caso.pk)
+
+        if actual:
+            actual.fin = ahora
+            actual.save(update_fields=['fin'])
+
+        AsignacionCaso.objects.create(
+            caso=caso_bloqueado,
+            responsable=nuevo_responsable,
+            autor_cambio=request.user,
+            inicio=ahora,
+            motivo=motivo,
+        )
+
+        if caso_bloqueado.primera_atencion is None:
+            caso_bloqueado.primera_atencion = ahora
+        if caso_bloqueado.estado == Caso.ESTADO_RECIBIDO:
+            caso_bloqueado.estado = Caso.ESTADO_EN_REVISION
+        caso_bloqueado.save(update_fields=['primera_atencion', 'estado'])
+
+        _registrar_evento_caso(
+            actor=request.user,
+            accion='CASO_ASIGNADO',
+            id_entidad_ref=caso_bloqueado.pk,
+            detalle_tecnico=(
+                f'codigo={caso_bloqueado.codigo}; responsable_id={nuevo_responsable.pk}; '
+                f'estado={caso_bloqueado.estado}'
+            ),
+        )
+
+    messages.success(
+        request,
+        f'Caso {caso.codigo} asignado a {nuevo_responsable.nombre}.',
+    )
+    return redirect('casos:detalle_caso', pk=caso.pk)
+
+
+@require_POST
+@login_required
+def solicitar_antecedentes(request, pk):
+    """Registra una solicitud de antecedentes adicionales para un caso (RF08 / HU06)."""
+    if not _es_analista_o_reemplazo(request.user):
+        raise PermissionDenied('Solo un analista puede solicitar antecedentes.')
+
+    caso = get_object_or_404(Caso, pk=pk)
+    if Resolucion.objects.filter(caso=caso).exists() or caso.estado == Caso.ESTADO_CERRADO:
+        messages.error(request, 'No se pueden solicitar antecedentes en un caso cerrado.')
+        return redirect('casos:detalle_caso', pk=caso.pk)
+
+    form = SolicitudAntecedenteForm(request.POST)
+    if form.is_valid():
+        ahora = timezone.now()
+        with transaction.atomic():
+            solicitud = form.save(commit=False)
+            solicitud.caso = caso
+            solicitud.solicitante = request.user
+            solicitud.fecha_solicitud = ahora
+            if not solicitud.fecha_vencimiento:
+                solicitud.fecha_vencimiento = ahora + timedelta(days=7)
+            solicitud.estado = SolicitudAntecedente.ESTADO_PENDIENTE
+            solicitud.save()
+
+            if caso.primera_atencion is None:
+                caso.primera_atencion = ahora
+            if caso.estado == Caso.ESTADO_RECIBIDO:
+                caso.estado = Caso.ESTADO_EN_REVISION
+            caso.save(update_fields=['primera_atencion', 'estado'])
+
+            _registrar_evento_caso(
+                actor=request.user,
+                accion='ANTECEDENTES_SOLICITADOS',
+                id_entidad_ref=caso.pk,
+                detalle_tecnico=f'solicitud_id={solicitud.pk}; codigo={caso.codigo}',
+            )
+
+        messages.success(request, 'Solicitud de antecedentes registrada.')
+    else:
+        for error in form.non_field_errors():
+            messages.error(request, error)
+        for campo, errores in form.errors.items():
+            if campo != '__all__':
+                messages.error(request, f'{campo}: {", ".join(errores)}')
 
     return redirect('casos:detalle_caso', pk=caso.pk)
+
+
+@require_POST
+@login_required
+def aportar_antecedente(request, pk):
+    """Permite al colaborador anexar información adicional sin alterar el reporte original."""
+    caso = get_object_or_404(Caso, pk=pk)
+    if caso.autor_id != request.user.pk and not _es_analista_o_reemplazo(request.user):
+        raise PermissionDenied('No tienes permiso para aportar antecedentes a este caso.')
+
+    contenido = (request.POST.get('contenido') or '').strip()
+    if not contenido:
+        messages.error(request, 'Debes escribir el antecedente antes de enviarlo.')
+        return redirect('casos:detalle_caso', pk=caso.pk)
+
+    solicitud_obj = None
+    solicitud_id = (request.POST.get('solicitud_id') or '').strip()
+    if solicitud_id:
+        solicitud_obj = get_object_or_404(SolicitudAntecedente, pk=solicitud_id, caso=caso)
+
+    with transaction.atomic():
+        aporte = AporteAntecedente.objects.create(
+            caso=caso,
+            solicitud=solicitud_obj,
+            autor=request.user,
+            contenido=contenido,
+        )
+        _extraer_y_guardar_enlaces(
+            caso=caso,
+            texto=aporte.contenido,
+            procedencia=EnlaceDetectado.PROCEDENCIA_APORTE,
+        )
+        if solicitud_obj and solicitud_obj.estado == SolicitudAntecedente.ESTADO_PENDIENTE:
+            solicitud_obj.estado = SolicitudAntecedente.ESTADO_RESPONDIDA
+            solicitud_obj.save(update_fields=['estado'])
+
+        _registrar_evento_caso(
+            actor=request.user,
+            accion='ANTECEDENTE_APORTADO',
+            id_entidad_ref=caso.pk,
+            detalle_tecnico=f'aporte_id={aporte.pk}; codigo={caso.codigo}',
+        )
+
+    messages.success(request, 'Antecedente anexado correctamente al caso.')
+    return redirect('casos:detalle_caso', pk=caso.pk)
+
+
+@require_POST
+@login_required
+def resolver_caso(request, pk):
+    """Registra la resolución humana y cierra el caso de forma definitiva (RF09 / HU07)."""
+    if not _es_analista_o_reemplazo(request.user):
+        raise PermissionDenied('Solo un analista puede emitir resoluciones y cerrar casos.')
+
+    caso = get_object_or_404(Caso, pk=pk)
+    if Resolucion.objects.filter(caso=caso).exists():
+        messages.error(request, 'Este caso ya cuenta con una resolución registrada.')
+        return redirect('casos:detalle_caso', pk=caso.pk)
+
+    conclusion = (request.POST.get('conclusion') or '').strip()
+    fundamento = (request.POST.get('fundamento') or '').strip()
+    recomendaciones = (request.POST.get('recomendaciones') or '').strip()
+
+    validas = {clave for clave, _ in Resolucion.CONCLUSIONES_CHOICES}
+    if conclusion not in validas:
+        messages.error(request, 'Debes seleccionar una conclusión válida para cerrar el caso.')
+        return redirect('casos:detalle_caso', pk=caso.pk)
+
+    if not fundamento or not recomendaciones:
+        messages.error(
+            request,
+            'El fundamento y las recomendaciones son obligatorios para cerrar el caso.',
+        )
+        return redirect('casos:detalle_caso', pk=caso.pk)
+
+    ahora = timezone.now()
+    with transaction.atomic():
+        caso_bloqueado = Caso.objects.select_for_update().get(pk=caso.pk)
+        if Resolucion.objects.filter(caso=caso_bloqueado).exists():
+            messages.error(request, 'Este caso ya cuenta con una resolución registrada.')
+            return redirect('casos:detalle_caso', pk=caso.pk)
+
+        resolucion = Resolucion(
+            caso=caso_bloqueado,
+            analista=request.user,
+            conclusion=conclusion,
+            fundamento=fundamento,
+            recomendaciones=recomendaciones,
+            fecha=ahora,
+        )
+        try:
+            resolucion.full_clean()
+        except ValidationError as exc:
+            messages.error(request, '; '.join(exc.messages))
+            return redirect('casos:detalle_caso', pk=caso.pk)
+
+        resolucion.save()
+
+        if caso_bloqueado.primera_atencion is None:
+            caso_bloqueado.primera_atencion = ahora
+        caso_bloqueado.estado = Caso.ESTADO_CERRADO
+        caso_bloqueado.fecha_cierre = ahora
+        caso_bloqueado.save(update_fields=['primera_atencion', 'estado', 'fecha_cierre'])
+
+        asignacion_vigente = _asignacion_activa(caso_bloqueado)
+        if asignacion_vigente:
+            asignacion_vigente.fin = ahora
+            asignacion_vigente.save(update_fields=['fin'])
+
+        _registrar_evento_caso(
+            actor=request.user,
+            accion='CASO_RESUELTO',
+            id_entidad_ref=caso_bloqueado.pk,
+            detalle_tecnico=(
+                f'codigo={caso_bloqueado.codigo}; conclusion={resolucion.conclusion}; '
+                f'resolucion_id={resolucion.pk}'
+            ),
+        )
+
+    messages.success(request, f'Caso {caso.codigo} resuelto y cerrado correctamente.')
+    return redirect('casos:detalle_caso', pk=caso.pk)
+
+
+@require_POST
+@login_required
+def solicitar_nueva_revision(request, pk):
+    """Crea una nueva revisión vinculada (caso_anterior) a partir de un caso cerrado (RF11 / HU08)."""
+    caso_origen = get_object_or_404(Caso, pk=pk)
+    es_analista = _es_analista_o_reemplazo(request.user)
+    if not es_analista and caso_origen.autor_id != request.user.pk:
+        raise PermissionDenied('No tienes permiso para solicitar revisión sobre este caso.')
+
+    if caso_origen.estado != Caso.ESTADO_CERRADO and not Resolucion.objects.filter(caso=caso_origen).exists():
+        messages.error(
+            request,
+            'Solo se puede crear una nueva revisión vinculada sobre un caso ya cerrado.',
+        )
+        return redirect('casos:detalle_caso', pk=caso_origen.pk)
+
+    motivo_revision = (request.POST.get('motivo_revision') or '').strip()
+    if not motivo_revision:
+        messages.error(request, 'Debes indicar un motivo para solicitar una nueva revisión.')
+        return redirect('casos:detalle_caso', pk=caso_origen.pk)
+
+    with transaction.atomic():
+        nuevo_caso = Caso(
+            autor=caso_origen.autor,
+            area_reporte=caso_origen.area_reporte,
+            caso_anterior=caso_origen,
+            contenido_original=caso_origen.contenido_original,
+            remitente=caso_origen.remitente,
+            asunto=caso_origen.asunto,
+            motivo_sospecha=motivo_revision,
+            declaracion_exposicion=caso_origen.declaracion_exposicion,
+            estado=Caso.ESTADO_RECIBIDO,
+        )
+        nuevo_caso.save()
+
+        _extraer_y_guardar_enlaces(
+            caso=nuevo_caso,
+            texto=nuevo_caso.contenido_original,
+            procedencia=EnlaceDetectado.PROCEDENCIA_CUERPO,
+        )
+        nuevo_caso.prioridad = _calcular_prioridad_inicial(nuevo_caso)
+        nuevo_caso.save(update_fields=['prioridad'])
+
+        _registrar_evento_caso(
+            actor=request.user,
+            accion='REVISION_VINCULADA_CREADA',
+            id_entidad_ref=nuevo_caso.pk,
+            detalle_tecnico=(
+                f'codigo={nuevo_caso.codigo}; caso_anterior_id={caso_origen.pk}'
+            ),
+        )
+
+    messages.success(
+        request,
+        f'Se creó la revisión vinculada {nuevo_caso.codigo} asociada a {caso_origen.codigo}.',
+    )
+    return redirect('casos:detalle_caso', pk=nuevo_caso.pk)

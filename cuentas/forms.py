@@ -3,6 +3,8 @@
 # ==============================================================================
 from django import forms
 from django.contrib.auth import authenticate
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
 from django.utils import timezone
 
 from .models import Area, Rol, Usuario
@@ -87,10 +89,10 @@ class FormularioAltaTrabajador(forms.Form):
             }
         ),
     )
-    # Carga únicamente áreas organizacionales activas
+    # El queryset se refresca dinámicamente en __init__ para evitar datos obsoletos tras importación
     area = forms.ModelChoiceField(
         label='Área organizacional',
-        queryset=Area.objects.filter(activa=True).order_by('nombre'),
+        queryset=Area.objects.none(),
         required=False,
         empty_label='Sin área asignada',
         widget=forms.Select(attrs={'class': 'form-select'}),
@@ -126,12 +128,30 @@ class FormularioAltaTrabajador(forms.Form):
         widget=forms.CheckboxInput(attrs={'class': 'form-check-input'}),
     )
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['area'].queryset = Area.objects.filter(activa=True).order_by('nombre')
+
     def clean_email(self):
         # Evita duplicidad de correos institucionales sin distinguir mayúsculas/minúsculas
         email = self.cleaned_data['email'].strip().lower()
         if Usuario.objects.filter(email__iexact=email).exists():
             raise forms.ValidationError('Ya existe una cuenta registrada con este correo institucional.')
         return email
+
+    def clean_password(self):
+        password = self.cleaned_data.get('password')
+        if password:
+            usuario_temporal = Usuario(
+                email=self.cleaned_data.get('email', ''),
+                username=self.cleaned_data.get('email', ''),
+                nombre=self.cleaned_data.get('nombre', ''),
+            )
+            try:
+                validate_password(password, user=usuario_temporal)
+            except ValidationError as exc:
+                raise forms.ValidationError(list(exc.messages))
+        return password
 
 
 # ==============================================================================
@@ -140,15 +160,15 @@ class FormularioAltaTrabajador(forms.Form):
 class FormularioSuplencia(forms.Form):
     """Permite a Superadmin asignar un rol temporal con motivo, respaldo y ventana de vigencia."""
 
-    # Filtra solo cuentas activas y con identidad verificada como candidatos a suplencia
+    # Los querysets se refrescan dinámicamente en __init__
     usuario = forms.ModelChoiceField(
         label='Usuario suplente',
-        queryset=Usuario.objects.filter(is_active=True, identidad_verificada=True).order_by('nombre'),
+        queryset=Usuario.objects.none(),
         widget=forms.Select(attrs={'class': 'form-select'}),
     )
     rol = forms.ModelChoiceField(
         label='Rol temporal a habilitar',
-        queryset=Rol.objects.all().order_by('nombre'),
+        queryset=Rol.objects.none(),
         widget=forms.Select(attrs={'class': 'form-select'}),
     )
     motivo = forms.CharField(
@@ -193,6 +213,20 @@ class FormularioSuplencia(forms.Form):
         ),
     )
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['usuario'].queryset = Usuario.objects.filter(
+            is_active=True,
+            identidad_verificada=True,
+        ).order_by('nombre')
+        self.fields['rol'].queryset = Rol.objects.all().order_by('nombre')
+
+    def clean_motivo(self):
+        motivo = (self.cleaned_data.get('motivo') or '').strip()
+        if not motivo:
+            raise forms.ValidationError('Debes indicar un motivo administrativo válido.')
+        return motivo
+
     def clean(self):
         # Valida que la fecha de término sea estrictamente posterior a la fecha de inicio
         cleaned_data = super().clean()
@@ -201,4 +235,3 @@ class FormularioSuplencia(forms.Form):
         if inicio and fin and fin <= inicio:
             raise forms.ValidationError('La fecha de término debe ser posterior a la fecha de inicio.')
         return cleaned_data
-    

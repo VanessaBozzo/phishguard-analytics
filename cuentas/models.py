@@ -218,6 +218,20 @@ class Habilitacion(models.Model):
     def clean(self):
         if self.fin and self.fin <= self.inicio:
             raise ValidationError('La fecha de término debe ser posterior a la fecha de inicio.')
+        if self.usuario_id and self.autorizador_id and self.usuario_id == self.autorizador_id:
+            raise ValidationError('El usuario suplente no puede ser el mismo administrador autorizador.')
+        if self.fecha_revocacion is None and self.usuario_id and self.rol_id:
+            duplicada = Habilitacion.objects.filter(
+                usuario_id=self.usuario_id,
+                rol_id=self.rol_id,
+                fecha_revocacion__isnull=True,
+            ).exclude(pk=self.pk).filter(
+                models.Q(fin__isnull=True) | models.Q(fin__gte=self.inicio or timezone.now())
+            )
+            if duplicada.exists():
+                raise ValidationError(
+                    'Ya existe una habilitación vigente o activa sin revocar para este usuario y rol.'
+                )
 
     def esta_vencida(self):
         return self.fin is not None and self.fin < timezone.now()

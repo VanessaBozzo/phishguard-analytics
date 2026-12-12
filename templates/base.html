@@ -20,22 +20,22 @@
 
                     <div class="pg-brand-divider"></div>
 
-                    <a href="/" class="text-decoration-none d-flex align-items-center">
+                    <a href="{% url 'cuentas:inicio' %}" class="text-decoration-none d-flex align-items-center">
                         <img src="{% static 'img/logo-phishguard.png' %}" alt="PhishGuard Analytics" class="pg-logo-plataforma">
                     </a>
                 </div>
 
                 <nav class="d-flex align-items-center gap-2">
                     {% if user.rol_principal == 'Colaborador' %}
-                        <a href="#" class="pg-nav-tab {% block nav_reportar %}{% endblock %}">Reportar Correo</a>
-                        <a href="#" class="pg-nav-tab {% block nav_mis_casos %}{% endblock %}">Mis Casos</a>
+                        <a href="{% url 'casos:crear_reporte' %}" class="pg-nav-tab {% block nav_reportar %}{% endblock %}">Reportar Correo</a>
+                        <a href="{% url 'casos:bandeja_casos' %}" class="pg-nav-tab {% block nav_mis_casos %}{% endblock %}">Mis Casos</a>
                     {% elif user.rol_principal == 'Analista' %}
-                        <a href="#" class="pg-nav-tab {% block nav_bandeja %}{% endblock %}">Bandeja de Atención</a>
+                        <a href="{% url 'casos:bandeja_casos' %}" class="pg-nav-tab {% block nav_bandeja %}{% endblock %}">Bandeja de Atención</a>
                     {% elif user.rol_principal == 'Gerencia' %}
-                        <a href="#" class="pg-nav-tab {% block nav_indicadores %}{% endblock %}">Indicadores</a>
+                        <a href="{% url 'cuentas:inicio' %}" class="pg-nav-tab {% block nav_indicadores %}{% endblock %}">Indicadores</a>
                     {% elif user.rol_principal == 'Superadmin' %}
-                        <a href="#" class="pg-nav-tab {% block nav_admin %}{% endblock %}">Administración</a>
-                        <a href="#" class="pg-nav-tab {% block nav_indicadores_admin %}{% endblock %}">Indicadores</a>
+                        <a href="{% url 'cuentas:administracion' %}" class="pg-nav-tab {% block nav_admin %}{% endblock %}">Administración</a>
+                        <a href="{% url 'cuentas:inicio' %}" class="pg-nav-tab {% block nav_indicadores_admin %}{% endblock %}">Indicadores</a>
                     {% endif %}
                 </nav>
 
@@ -49,13 +49,16 @@
                         </div>
                     </div>
 
-                    <a href="#" class="text-secondary position-relative text-decoration-none" title="Notificaciones">
+                    <a href="{% url 'cuentas:inicio' %}" class="text-secondary position-relative text-decoration-none" title="Notificaciones">
                         <i class="bi bi-bell fs-5"></i>
                     </a>
 
-                    <a href="#" class="btn btn-pg-outline btn-sm px-3 rounded-3">
-                        Cerrar sesión
-                    </a>
+                    <form method="post" action="{% url 'cuentas:logout' %}" class="d-inline m-0">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-pg-outline btn-sm px-3 rounded-3">
+                            Cerrar sesión
+                        </button>
+                    </form>
                 </div>
             </div>
         </header>

@@ -1,58 +1,145 @@
-{% load static %}
-<!DOCTYPE html>
-<html lang="es">
-<head>
-    <meta charset="UTF-8">
-    <title>Bandeja de casos - PhishGuard Analytics</title>
-</head>
-<body>
-    {% if es_analista %}
-        <h1>Bandeja de atención de casos</h1>
-    {% else %}
-        <h1>Mis reportes de phishing</h1>
-    {% endif %}
+{% extends "base.html" %}
 
-    <p><a href="{% url 'casos:crear_reporte' %}">Registrar nuevo reporte</a></p>
+{% block title %}
+    {% if es_analista %}Bandeja de Atención | PhishGuard Analytics{% else %}Mis Casos | PhishGuard Analytics{% endif %}
+{% endblock %}
 
-    {% if messages %}
-        <ul>
-            {% for message in messages %}
-                <li>{{ message }}</li>
-            {% endfor %}
-        </ul>
-    {% endif %}
+{% block nav_mis_casos %}{% if not es_analista %}active{% endif %}{% endblock %}
+{% block nav_bandeja %}{% if es_analista %}active{% endif %}{% endblock %}
+
+{% block content %}
+<div class="pg-card p-4 p-md-5">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+        <div>
+            <h1 class="pg-page-title mb-1">
+                {% if es_analista %}Bandeja de Atención{% else %}Mis Casos Reportados{% endif %}
+            </h1>
+            <p class="text-muted small mb-0">
+                {% if es_analista %}
+                    Filtra, prioriza y revisa los reportes de correos sospechosos ingresados.
+                {% else %}
+                    Consulta el estado de tus reportes, responde solicitudes de antecedentes o revisa resoluciones.
+                {% endif %}
+            </p>
+        </div>
+        <a href="{% url 'casos:crear_reporte' %}" class="btn btn-pg-primary">
+            Reportar correo sospechoso
+        </a>
+    </div>
+
+    <form method="get" class="row g-2 mb-4">
+        <div class="col-md-5">
+            <input
+                type="text"
+                name="q"
+                value="{{ consulta_filtro }}"
+                class="form-control"
+                placeholder="Buscar por código, asunto o remitente..."
+            >
+        </div>
+        <div class="col-md-3">
+            <select name="estado" class="form-select">
+                <option value="">Todos los estados</option>
+                {% for valor, etiqueta in estados_choices %}
+                    <option value="{{ valor }}" {% if estado_filtro == valor %}selected{% endif %}>{{ etiqueta }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2">
+            <select name="prioridad" class="form-select">
+                <option value="">Todas las prioridades</option>
+                {% for valor, etiqueta in prioridades_choices %}
+                    <option value="{{ valor }}" {% if prioridad_filtro == valor %}selected{% endif %}>{{ etiqueta }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2 d-flex gap-1">
+            <button type="submit" class="btn btn-pg-outline w-100">Filtrar</button>
+            {% if estado_filtro or prioridad_filtro or consulta_filtro %}
+                <a href="{% url 'casos:bandeja_casos' %}" class="btn btn-light border" title="Limpiar filtros">
+                    <i class="bi bi-x-lg"></i>
+                </a>
+            {% endif %}
+        </div>
+    </form>
 
     {% if casos %}
-        <table>
-            <thead>
-                <tr>
-                    <th>Código</th>
-                    <th>Asunto</th>
-                    <th>Remitente</th>
-                    <th>Área</th>
-                    <th>Estado</th>
-                    <th>Prioridad</th>
-                    <th>Recepción</th>
-                    <th>Acción</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for caso in casos %}
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
                     <tr>
-                        <td>{{ caso.codigo }}</td>
-                        <td>{{ caso.asunto|default:"Sin asunto" }}</td>
-                        <td>{{ caso.remitente|default:"No informado" }}</td>
-                        <td>{{ caso.area_reporte }}</td>
-                        <td>{{ caso.estado }}</td>
-                        <td>{{ caso.prioridad }}</td>
-                        <td>{{ caso.fecha_recepcion|date:"d-m-Y H:i" }}</td>
-                        <td><a href="{% url 'casos:detalle_caso' pk=caso.pk %}">Ver detalle</a></td>
+                        <th>Código</th>
+                        <th>Recepción</th>
+                        <th>Asunto</th>
+                        {% if es_analista %}
+                            <th>Área</th>
+                            <th>Prioridad</th>
+                            <th>Responsable</th>
+                        {% endif %}
+                        <th>Estado</th>
+                        <th class="text-end">Acciones</th>
                     </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    {% for caso in casos %}
+                        <tr>
+                            <td class="fw-semibold">
+                                {{ caso.codigo }}
+                                {% if caso.caso_anterior %}
+                                    <span class="badge bg-secondary-subtle text-dark border ms-1" title="Revisión vinculada">
+                                        Vinculado
+                                    </span>
+                                {% endif %}
+                            </td>
+                            <td class="small text-muted">{{ caso.fecha_recepcion|date:"d-m-Y H:i" }}</td>
+                            <td>
+                                {{ caso.asunto|default:"(Sin asunto)" }}
+                                {% if caso.solicitudes_antecedentes.all %}
+                                    <div class="small text-warning-emphasis">
+                                        Solicitudes de antecedentes: {{ caso.solicitudes_antecedentes.all|length }}
+                                    </div>
+                                {% endif %}
+                            </td>
+                            {% if es_analista %}
+                                <td class="small">{{ caso.area_reporte.nombre }}</td>
+                                <td>
+                                    <span class="badge
+                                        {% if caso.prioridad == 'Alta' %}bg-danger
+                                        {% elif caso.prioridad == 'Media' %}bg-warning text-dark
+                                        {% else %}bg-secondary{% endif %}">
+                                        {{ caso.prioridad }}
+                                    </span>
+                                </td>
+                                <td class="small">
+                                    {% if caso.asignaciones_activas %}
+                                        {{ caso.asignaciones_activas.0.responsable.nombre }}
+                                    {% else %}
+                                        <span class="text-muted">Sin asignar</span>
+                                    {% endif %}
+                                </td>
+                            {% endif %}
+                            <td>
+                                <span class="badge
+                                    {% if caso.estado == 'Cerrado' %}bg-success
+                                    {% elif caso.estado == 'En revisión' %}bg-warning text-dark
+                                    {% else %}bg-primary{% endif %}">
+                                    {{ caso.estado }}
+                                </span>
+                            </td>
+                            <td class="text-end">
+                                <a href="{% url 'casos:detalle_caso' caso.pk %}" class="btn btn-sm btn-pg-outline">
+                                    Ver detalle
+                                </a>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
     {% else %}
-        <p>No hay casos registrados para mostrar.</p>
+        <div class="text-center py-5 text-muted">
+            No hay casos que coincidan con los criterios actuales.
+        </div>
     {% endif %}
-</body>
-</html>
+</div>
+{% endblock %}

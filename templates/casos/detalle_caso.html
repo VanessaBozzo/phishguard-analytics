@@ -1,159 +1,275 @@
-{% load static %}
-<!DOCTYPE html>
-<html lang="es">
-<head>
-    <meta charset="UTF-8">
-    <title>Caso {{ caso.codigo }} - PhishGuard Analytics</title>
-</head>
-<body>
-    <h1>Detalle del caso {{ caso.codigo }}</h1>
+{% extends "base.html" %}
 
-    <p><a href="{% url 'casos:bandeja_casos' %}">Volver a la bandeja de casos</a></p>
+{% block title %}Caso {{ caso.codigo }} | PhishGuard Analytics{% endblock %}
 
-    {% if messages %}
-        <ul>
-            {% for message in messages %}
-                <li>{{ message }}</li>
-            {% endfor %}
-        </ul>
-    {% endif %}
+{% block nav_mis_casos %}{% if not es_analista %}active{% endif %}{% endblock %}
+{% block nav_bandeja %}{% if es_analista %}active{% endif %}{% endblock %}
 
-    <h2>Información general</h2>
-    <ul>
-        <li><strong>Código:</strong> {{ caso.codigo }}</li>
-        <li><strong>Estado:</strong> {{ caso.estado }}</li>
-        <li><strong>Prioridad:</strong> {{ caso.prioridad }}</li>
-        <li><strong>Área de reporte:</strong> {{ caso.area_reporte }}</li>
-        <li><strong>Autor:</strong> {{ caso.autor }}</li>
-        <li><strong>Fecha de recepción:</strong> {{ caso.fecha_recepcion|date:"d-m-Y H:i" }}</li>
-        {% if caso.primera_atencion %}
-            <li><strong>Primera atención:</strong> {{ caso.primera_atencion|date:"d-m-Y H:i" }}</li>
-        {% endif %}
-        {% if caso.fecha_cierre %}
-            <li><strong>Fecha de cierre:</strong> {{ caso.fecha_cierre|date:"d-m-Y H:i" }}</li>
-        {% endif %}
-        <li><strong>Remitente:</strong> {{ caso.remitente|default:"No informado" }}</li>
-        <li><strong>Asunto:</strong> {{ caso.asunto|default:"Sin asunto" }}</li>
-        <li><strong>Declaración de exposición:</strong> {{ caso.declaracion_exposicion }}</li>
-        <li><strong>Motivo de sospecha:</strong> {{ caso.motivo_sospecha|default:"Sin detalle" }}</li>
-    </ul>
+{% block content %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+    <div>
+        <h1 class="pg-page-title mb-1">Caso {{ caso.codigo }}</h1>
+        <p class="text-muted small mb-0">
+            Recepción: {{ caso.fecha_recepcion|date:"d-m-Y H:i" }} &middot; Área: {{ caso.area_reporte.nombre }}
+            {% if caso.caso_anterior %}
+                &middot; Vinculado a:
+                <a href="{% url 'casos:detalle_caso' caso.caso_anterior.pk %}">{{ caso.caso_anterior.codigo }}</a>
+            {% endif %}
+        </p>
+    </div>
+    <div class="d-flex align-items-center gap-2">
+        <span class="badge fs-6
+            {% if caso.estado == 'Cerrado' %}bg-success
+            {% elif caso.estado == 'En revisión' %}bg-warning text-dark
+            {% else %}bg-primary{% endif %}">
+            {{ caso.estado }}
+        </span>
+        <a href="{% url 'casos:bandeja_casos' %}" class="btn btn-pg-outline btn-sm">Volver</a>
+    </div>
+</div>
 
-    <h2>Contenido original</h2>
-    <pre>{{ caso.contenido_original }}</pre>
+<div class="row g-4">
+    <div class="col-lg-8">
+        <div class="pg-card p-4 mb-4">
+            <h2 class="h5 fw-bold mb-3">Antecedentes del reporte</h2>
+            <dl class="row mb-3 small">
+                <dt class="col-sm-3 text-muted">Reportado por</dt>
+                <dd class="col-sm-9">{{ caso.autor.nombre }} ({{ caso.autor.email }})</dd>
 
-    <h2>Enlaces detectados</h2>
-    {% if caso.enlaces_detectados.all %}
-        <ul>
-            {% for enlace in caso.enlaces_detectados.all %}
-                <li>{{ enlace.direccion }} ({{ enlace.procedencia }})</li>
-            {% endfor %}
-        </ul>
-    {% else %}
-        <p>No se registraron enlaces en este caso.</p>
-    {% endif %}
+                <dt class="col-sm-3 text-muted">Remitente</dt>
+                <dd class="col-sm-9">{{ caso.remitente|default:"No informado" }}</dd>
 
-    <h2>Análisis preliminares</h2>
-    {% if caso.analisis_preliminares.all %}
-        <ul>
-            {% for analisis in caso.analisis_preliminares.all %}
-                <li>
-                    <strong>{{ analisis.origen }}</strong> — {{ analisis.estado }}
-                    ({{ analisis.inicio|date:"d-m-Y H:i" }})
-                    {% if analisis.explicacion %}<br>{{ analisis.explicacion }}{% endif %}
-                </li>
-            {% endfor %}
-        </ul>
-    {% else %}
-        <p>Sin análisis preliminares registrados.</p>
-    {% endif %}
+                <dt class="col-sm-3 text-muted">Asunto</dt>
+                <dd class="col-sm-9">{{ caso.asunto|default:"Sin asunto" }}</dd>
 
-    <h2>Historial de asignaciones</h2>
-    {% if caso.asignaciones.all %}
-        <ul>
-            {% for asignacion in caso.asignaciones.all %}
-                <li>
-                    Responsable: {{ asignacion.responsable }} —
-                    Inicio: {{ asignacion.inicio|date:"d-m-Y H:i" }}
-                    {% if asignacion.fin %}
-                        — Fin: {{ asignacion.fin|date:"d-m-Y H:i" }}
+                <dt class="col-sm-3 text-muted">Exposición declarada</dt>
+                <dd class="col-sm-9">{{ caso.get_declaracion_exposicion_display }}</dd>
+
+                <dt class="col-sm-3 text-muted">Prioridad</dt>
+                <dd class="col-sm-9">{{ caso.prioridad }}</dd>
+
+                <dt class="col-sm-3 text-muted">Responsable activo</dt>
+                <dd class="col-sm-9">
+                    {% if asignacion_activa %}
+                        {{ asignacion_activa.responsable.nombre }} (desde {{ asignacion_activa.inicio|date:"d-m-Y H:i" }})
                     {% else %}
-                        — <strong>Activa</strong>
+                        Sin asignar
                     {% endif %}
-                </li>
-            {% endfor %}
-        </ul>
-    {% else %}
-        <p>Sin asignaciones registradas.</p>
-    {% endif %}
+                </dd>
+            </dl>
 
-    <h2>Solicitudes de antecedentes</h2>
-    {% if caso.solicitudes_antecedentes.all %}
-        <ul>
-            {% for solicitud in caso.solicitudes_antecedentes.all %}
-                <li>
-                    [ID {{ solicitud.pk }}] <strong>{{ solicitud.estado }}</strong> —
-                    Vence: {{ solicitud.fecha_vencimiento|date:"d-m-Y H:i" }}<br>
-                    {{ solicitud.descripcion }}
-                </li>
-            {% endfor %}
-        </ul>
-    {% else %}
-        <p>No hay solicitudes de antecedentes.</p>
-    {% endif %}
+            {% if caso.motivo_sospecha %}
+                <div class="mb-3">
+                    <div class="small fw-semibold text-muted mb-1">Motivo de sospecha</div>
+                    <div class="p-3 bg-light rounded-3 small">{{ caso.motivo_sospecha|linebreaksbr }}</div>
+                </div>
+            {% endif %}
 
-    <h2>Aportes de antecedentes</h2>
-    {% if caso.aportes_antecedentes.all %}
-        <ul>
-            {% for aporte in caso.aportes_antecedentes.all %}
-                <li>
-                    {{ aporte.fecha|date:"d-m-Y H:i" }} — {{ aporte.autor }}:
-                    <p>{{ aporte.contenido }}</p>
-                </li>
-            {% endfor %}
-        </ul>
-    {% else %}
-        <p>No hay aportes registrados.</p>
-    {% endif %}
-
-    {% if caso.estado != 'Cerrado' %}
-        <h3>Aportar antecedente</h3>
-        <form method="post" action="{% url 'casos:aportar_antecedente' pk=caso.pk %}">
-            {% csrf_token %}
             <div>
-                <label for="id_solicitud_id">ID de solicitud vinculada (opcional):</label>
-                <input type="number" name="solicitud_id" id="id_solicitud_id" min="1">
+                <div class="small fw-semibold text-muted mb-1">Contenido del correo reportado</div>
+                <pre class="p-3 bg-light border rounded-3 small mb-0" style="white-space: pre-wrap; word-break: break-word;">{{ caso.contenido_original }}</pre>
             </div>
-            <div>
-                <label for="{{ form_aporte.contenido.id_for_label }}">{{ form_aporte.contenido.label }}</label>
-                {{ form_aporte.contenido }}
-            </div>
-            <button type="submit">Enviar antecedente</button>
-        </form>
-    {% endif %}
+        </div>
 
-    {% if es_analista %}
-        {% if caso.estado != 'Cerrado' %}
-            <h3>Solicitar antecedente al colaborador</h3>
-            <form method="post" action="{% url 'casos:solicitar_antecedente' pk=caso.pk %}">
-                {% csrf_token %}
-                {{ form_solicitud.as_p }}
-                <button type="submit">Registrar solicitud</button>
-            </form>
+        <div class="pg-card p-4 mb-4">
+            <h2 class="h5 fw-bold mb-3">Enlaces detectados (texto inactivo)</h2>
+            {% if enlaces %}
+                <ul class="list-group list-group-flush small">
+                    {% for enlace in enlaces %}
+                        <li class="list-group-item px-0 d-flex justify-content-between align-items-center gap-2">
+                            <span class="text-break font-monospace">{{ enlace.direccion }}</span>
+                            <span class="badge bg-light text-dark border">{{ enlace.get_procedencia_display }}</span>
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <p class="text-muted small mb-0">No se detectaron enlaces en el texto analizado.</p>
+            {% endif %}
+        </div>
+
+        <div class="pg-card p-4 mb-4">
+            <h2 class="h5 fw-bold mb-3">Solicitudes y aportes de antecedentes</h2>
+            {% if solicitudes %}
+                <div class="mb-3">
+                    {% for sol in solicitudes %}
+                        <div class="border rounded-3 p-3 mb-2 small">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <strong>Solicitud #{{ sol.pk }}</strong>
+                                <span class="badge bg-secondary">{{ sol.get_estado_display }}</span>
+                            </div>
+                            <p class="mb-1">{{ sol.descripcion }}</p>
+                            <div class="text-muted">
+                                Solicitado por {{ sol.solicitante.nombre }} &middot; Vence: {{ sol.fecha_vencimiento|date:"d-m-Y H:i" }}
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p class="text-muted small">No hay solicitudes de antecedentes registradas.</p>
+            {% endif %}
+
+            {% if aportes %}
+                <h3 class="h6 fw-bold mt-3 mb-2">Aportes registrados</h3>
+                {% for aporte in aportes %}
+                    <div class="border rounded-3 p-3 mb-2 bg-light small">
+                        <div class="d-flex justify-content-between mb-1">
+                            <strong>{{ aporte.autor.nombre }}</strong>
+                            <span class="text-muted">{{ aporte.fecha|date:"d-m-Y H:i" }}</span>
+                        </div>
+                        <div style="white-space: pre-wrap;">{{ aporte.contenido }}</div>
+                    </div>
+                {% endfor %}
+            {% endif %}
+
+            {% if caso.estado != 'Cerrado' %}
+                <form method="post" action="{% url 'casos:aportar_antecedente' caso.pk %}" class="mt-3">
+                    {% csrf_token %}
+                    {% if solicitudes %}
+                        <div class="mb-2">
+                            <label for="solicitud_id" class="form-label small fw-semibold">Vincular a solicitud (opcional)</label>
+                            <select name="solicitud_id" id="solicitud_id" class="form-select form-select-sm">
+                                <option value="">Aporte general del caso</option>
+                                {% for sol in solicitudes %}
+                                    <option value="{{ sol.pk }}">Solicitud #{{ sol.pk }} ({{ sol.get_estado_display }})</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    {% endif %}
+                    <div class="mb-2">
+                        <label for="id_contenido_aporte" class="form-label small fw-semibold">Agregar antecedente adicional</label>
+                        <textarea name="contenido" id="id_contenido_aporte" rows="2" class="form-control form-control-sm" placeholder="Escribe aquí información adicional sin alterar el reporte original..."></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-sm btn-pg-outline">Enviar antecedente</button>
+                </form>
+            {% endif %}
+        </div>
+
+        <div class="pg-card p-4">
+            <h2 class="h5 fw-bold mb-3">Resolución y revisiones vinculadas</h2>
+            {% if resolucion %}
+                <div class="alert alert-secondary small mb-3">
+                    <div class="fw-bold mb-1">Conclusión: {{ resolucion.get_conclusion_display }}</div>
+                    <div><strong>Analista:</strong> {{ resolucion.analista.nombre }} ({{ resolucion.fecha|date:"d-m-Y H:i" }})</div>
+                    <div class="mt-2"><strong>Fundamento:</strong> {{ resolucion.fundamento|linebreaksbr }}</div>
+                    <div class="mt-2"><strong>Recomendaciones:</strong> {{ resolucion.recomendaciones|linebreaksbr }}</div>
+                </div>
+                <form method="post" action="{% url 'casos:solicitar_nueva_revision' caso.pk %}">
+                    {% csrf_token %}
+                    <div class="mb-2">
+                        <label for="id_motivo_revision" class="form-label small fw-semibold">Solicitar nueva revisión vinculada</label>
+                        <textarea name="motivo_revision" id="id_motivo_revision" rows="2" class="form-control form-control-sm" placeholder="Indica el motivo por el cual se requiere abrir una revisión posterior..."></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-sm btn-pg-outline">Crear revisión vinculada</button>
+                </form>
+            {% else %}
+                <p class="text-muted small mb-0">El caso aún no cuenta con resolución de cierre.</p>
+            {% endif %}
+
+            {% if revisiones_posteriores %}
+                <div class="mt-3 small">
+                    <strong>Revisiones vinculadas posteriores:</strong>
+                    <ul class="mb-0 mt-1">
+                        {% for rev in revisiones_posteriores %}
+                            <li>
+                                <a href="{% url 'casos:detalle_caso' rev.pk %}">{{ rev.codigo }}</a> ({{ rev.estado }})
+                            </li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        {% if es_analista and caso.estado != 'Cerrado' %}
+            <div class="pg-card p-4 mb-4">
+                <h2 class="h6 fw-bold mb-3">Asignación / Transferencia</h2>
+                <form method="post" action="{% url 'casos:tomar_o_transferir_caso' caso.pk %}">
+                    {% csrf_token %}
+                    <div class="mb-2">
+                        <label for="id_responsable" class="form-label small">Responsable</label>
+                        <select name="responsable_id" id="id_responsable" class="form-select form-select-sm">
+                            <option value="{{ request.user.pk }}">Tomar caso yo ({{ request.user.nombre }})</option>
+                            {% for ana in analistas_disponibles %}
+                                {% if ana.pk != request.user.pk %}
+                                    <option value="{{ ana.pk }}">{{ ana.nombre }}</option>
+                                {% endif %}
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-2">
+                        <label for="id_motivo_asig" class="form-label small">Motivo</label>
+                        <input type="text" name="motivo" id="id_motivo_asig" class="form-control form-control-sm" placeholder="Motivo de asignación o transferencia">
+                    </div>
+                    <button type="submit" class="btn btn-sm btn-pg-primary w-100">Guardar asignación</button>
+                </form>
+            </div>
+
+            <div class="pg-card p-4 mb-4">
+                <h2 class="h6 fw-bold mb-3">Solicitar antecedentes</h2>
+                <form method="post" action="{% url 'casos:solicitar_antecedentes' caso.pk %}">
+                    {% csrf_token %}
+                    <div class="mb-2">
+                        <label for="{{ form_solicitud.descripcion.id_for_label }}" class="form-label small">
+                            {{ form_solicitud.descripcion.label }}
+                        </label>
+                        {{ form_solicitud.descripcion }}
+                    </div>
+                    <div class="mb-3">
+                        <label for="{{ form_solicitud.fecha_vencimiento.id_for_label }}" class="form-label small">
+                            {{ form_solicitud.fecha_vencimiento.label }}
+                        </label>
+                        {{ form_solicitud.fecha_vencimiento }}
+                    </div>
+                    <button type="submit" class="btn btn-sm btn-pg-outline w-100">Emitir solicitud</button>
+                </form>
+            </div>
+
+            <div class="pg-card p-4">
+                <h2 class="h6 fw-bold mb-3">Resolver y cerrar caso</h2>
+                <form method="post" action="{% url 'casos:resolver_caso' caso.pk %}">
+                    {% csrf_token %}
+                    <div class="mb-2">
+                        <label for="id_conclusion" class="form-label small">Conclusión</label>
+                        <select name="conclusion" id="id_conclusion" class="form-select form-select-sm" required>
+                            <option value="">Selecciona una conclusión...</option>
+                            <option value="Amenaza confirmada">Amenaza confirmada</option>
+                            <option value="Descartado tras revisión">Descartado tras revisión</option>
+                            <option value="Información insuficiente">Información insuficiente</option>
+                        </select>
+                    </div>
+                    <div class="mb-2">
+                        <label for="id_fundamento" class="form-label small">Fundamento</label>
+                        <textarea name="fundamento" id="id_fundamento" rows="2" class="form-control form-control-sm" required></textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label for="id_recomendaciones" class="form-label small">Recomendaciones</label>
+                        <textarea name="recomendaciones" id="id_recomendaciones" rows="2" class="form-control form-control-sm" required></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-sm btn-pg-primary w-100">Resolver y cerrar</button>
+                </form>
+            </div>
         {% endif %}
 
-        <h3>Resolución del caso</h3>
-        {% if resolucion_existente %}
-            <p><strong>Conclusión:</strong> {{ resolucion_existente.conclusion }}</p>
-            <p><strong>Analista:</strong> {{ resolucion_existente.analista }} ({{ resolucion_existente.fecha|date:"d-m-Y H:i" }})</p>
-            <p><strong>Fundamento:</strong> {{ resolucion_existente.fundamento }}</p>
-            <p><strong>Recomendaciones:</strong> {{ resolucion_existente.recomendaciones }}</p>
-        {% else %}
-            <form method="post" action="{% url 'casos:resolver_caso' pk=caso.pk %}">
-                {% csrf_token %}
-                {{ form_resolucion.as_p }}
-                <button type="submit">Emitir resolución y cerrar caso</button>
-            </form>
-        {% endif %}
-    {% endif %}
-</body>
-</html>
+        <div class="pg-card p-4 mt-4">
+            <h2 class="h6 fw-bold mb-3">Análisis preliminares</h2>
+            {% if analisis_list %}
+                {% for ana in analisis_list %}
+                    <div class="border rounded-3 p-2 mb-2 small">
+                        <div class="d-flex justify-content-between">
+                            <strong>{{ ana.get_origen_display }}</strong>
+                            <span class="badge bg-light text-dark border">{{ ana.get_estado_display }}</span>
+                        </div>
+                        <div class="text-muted">{{ ana.inicio|date:"d-m-Y H:i" }}</div>
+                        {% if ana.explicacion %}
+                            <div class="mt-1">{{ ana.explicacion }}</div>
+                        {% endif %}
+                    </div>
+                {% endfor %}
+            {% else %}
+                <p class="text-muted small mb-0">Sin análisis preliminares registrados.</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

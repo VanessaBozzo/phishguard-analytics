@@ -9,15 +9,16 @@ from django.urls import reverse
 from django.utils import timezone
 
 from .models import Area, EventoAuditoria, Habilitacion, Permiso, Rol, RolPermiso
+from .views import revocar_habilitaciones_vencidas
 
 Usuario = get_user_model()
 
 
 # ==============================================================================
-# 2. PRUEBAS DE MODELOS, RBAC, SUPLENCIAS Y AUDITORÍA (RF01 / RF02 / RF15 / RF16)
+# 2. PRUEBAS DE AUTENTICACIÓN, RBAC, SUPLENCIAS Y AUDITORÍA (RF01/RF02/RF15/RF16)
 # ==============================================================================
 class CuentasModelosYAuditoriaTests(TestCase):
-    """Verifica creación de usuarios, roles/permisos, suplencias y registro en EventoAuditoria."""
+    """Verifica autenticación, roles/permisos, suplencias y registro en EventoAuditoria."""
 
     def setUp(self):
         # Crea área base, roles y permisos mínimos para probar el control de acceso y auditoría
@@ -27,10 +28,12 @@ class CuentasModelosYAuditoriaTests(TestCase):
         self.rol_colaborador, _ = Rol.objects.get_or_create(nombre=Usuario.ROL_COLABORADOR)
 
         self.perm_admin, _ = Permiso.objects.get_or_create(codigo='cuentas.administrar')
-        self.perm_bandeja, _ = Permiso.objects.get_or_create(codigo='casos.bandeja_atencion')
+        self.perm_bandeja, _ = Permiso.objects.get_or_create(codigo='casos.bandeja_casos')
+        self.perm_reportar, _ = Permiso.objects.get_or_create(codigo='casos.crear_reporte')
 
         RolPermiso.objects.get_or_create(rol=self.rol_superadmin, permiso=self.perm_admin)
         RolPermiso.objects.get_or_create(rol=self.rol_analista, permiso=self.perm_bandeja)
+        RolPermiso.objects.get_or_create(rol=self.rol_colaborador, permiso=self.perm_reportar)
 
         # Crea cuenta Superadmin activa y verificada
         self.superadmin = Usuario.objects.create_superuser(
@@ -51,7 +54,49 @@ class CuentasModelosYAuditoriaTests(TestCase):
             is_active=True,
         )
 
+        # Crea cuenta pendiente (no activa ni verificada)
+        self.pendiente = Usuario.objects.create_user(
+            email='pendiente@phishguard.cl',
+            nombre='Usuario Pendiente',
+            password='Password123!',
+            area=self.area_ti,
+            rol_principal=Usuario.ROL_COLABORADOR,
+            identidad_verificada=False,
+            is_active=False,
+        )
+
         self.client = Client()
+
+    def test_login_logout_y_bloqueo_cuenta_pendiente(self):
+        # Bloquea ingreso de cuenta inactiva / no verificada
+        resp_pendiente = self.client.post(
+            reverse('cuentas:login'),
+            {'email': self.pendiente.email, 'password': 'Password123!'},
+        )
+        self.assertEqual(resp_pendiente.status_code, 200)
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+        # Permite ingreso de cuenta activa y verificada
+        resp_ok = self.client.post(
+            reverse('cuentas:login'),
+            {'email': self.colaborador.email, 'password': 'Password123!'},
+        )
+        self.assertEqual(resp_ok.status_code, 302)
+        self.assertIn('_auth_user_id', self.client.session)
+
+        # Rechaza GET en logout y cierra sesión por POST
+        resp_get_logout = self.client.get(reverse('cuentas:logout'))
+        self.assertEqual(resp_get_logout.status_code, 405)
+
+        resp_post_logout = self.client.post(reverse('cuentas:logout'))
+        self.assertEqual(resp_post_logout.status_code, 302)
+        self.assertRedirects(resp_post_logout, reverse('cuentas:login'))
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_acceso_no_autorizado_a_administracion_devuelve_403(self):
+        self.client.login(username=self.colaborador.email, password='Password123!')
+        response = self.client.get(reverse('cuentas:administracion'))
+        self.assertEqual(response.status_code, 403)
 
     def test_alta_trabajador_registra_evento_auditoria(self):
         # Inicia sesión como Superadmin y registra un nuevo trabajador
@@ -101,7 +146,7 @@ class CuentasModelosYAuditoriaTests(TestCase):
         self.assertIsNotNone(evento)
         self.assertEqual(evento.actor, self.superadmin)
 
-    def test_suplencia_vigente_y_revocacion_registran_auditoria(self):
+    def test_suplencia_vigente_revocacion_manual_y_vencimiento_registran_auditoria(self):
         # Habilita temporalmente el rol Analista al colaborador y luego lo revoca
         self.client.login(username=self.superadmin.email, password='Password123!')
         ahora = timezone.localtime(timezone.now())
@@ -119,7 +164,7 @@ class CuentasModelosYAuditoriaTests(TestCase):
             },
         )
         self.assertEqual(response.status_code, 302)
-        self.assertTrue(self.colaborador.tiene_permiso('casos.bandeja_atencion'))
+        self.assertTrue(self.colaborador.tiene_permiso('casos.bandeja_casos'))
 
         habilitacion = Habilitacion.objects.get(usuario=self.colaborador, rol=self.rol_analista)
         evento_alta = EventoAuditoria.objects.filter(
@@ -133,7 +178,7 @@ class CuentasModelosYAuditoriaTests(TestCase):
         url_revocar = reverse('cuentas:revocar_suplencia', args=[habilitacion.pk])
         response_rev = self.client.post(url_revocar)
         self.assertEqual(response_rev.status_code, 302)
-        self.assertFalse(self.colaborador.tiene_permiso('casos.bandeja_atencion'))
+        self.assertFalse(self.colaborador.tiene_permiso('casos.bandeja_casos'))
 
         evento_rev = EventoAuditoria.objects.filter(
             accion='SUPLENCIA_REVOCADA',
@@ -141,3 +186,19 @@ class CuentasModelosYAuditoriaTests(TestCase):
             id_entidad_ref=str(habilitacion.pk),
         ).first()
         self.assertIsNotNone(evento_rev)
+
+        # Verifica revocación automática cuando vence una habilitación
+        base_dt = timezone.now()
+        hab_vencida = Habilitacion.objects.create(
+            usuario=self.colaborador,
+            rol=self.rol_analista,
+            autorizador=self.superadmin,
+            motivo='Suplencia vencida de prueba',
+            inicio=base_dt - timedelta(days=3),
+            fin=base_dt - timedelta(hours=1),
+        )
+        revocados = revocar_habilitaciones_vencidas(referencia_temporal=base_dt)
+        self.assertEqual(revocados, 1)
+        hab_vencida.refresh_from_db()
+        self.assertIsNotNone(hab_vencida.fecha_revocacion)
+        self.assertFalse(self.colaborador.tiene_permiso('casos.bandeja_casos'))

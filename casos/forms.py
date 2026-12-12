@@ -1,59 +1,95 @@
 # ==============================================================================
-# 1. IMPORTACIONES DE FORMULARIOS DJANGO Y MODELOS DE CASOS
+# 1. IMPORTACIONES DE FORMULARIOS DE CASOS Y MODELOS ASOCIADOS
 # ==============================================================================
+from datetime import timedelta
+
 from django import forms
-from django.core.exceptions import ValidationError
 from django.utils import timezone
 
-from .models import AporteAntecedente, Caso, Resolucion, SolicitudAntecedente
+from .models import Caso, SolicitudAntecedente
 
 
 # ==============================================================================
-# 2. FORMULARIOS DE REPORTE, ANTECEDENTES Y RESOLUCIÓN DE CASOS
+# 2. FORMULARIO DE REPORTE DE CORREO SOSPECHOSO POR COPIADO Y PEGADO (RF03/RF04)
 # ==============================================================================
 class ReporteCasoForm(forms.ModelForm):
-    """Formulario para el registro de un nuevo reporte sospechoso por parte de un colaborador."""
+    """Captura el texto pegado sospechoso y el contexto sin permitir adjuntos peligrosos."""
 
     class Meta:
         model = Caso
         fields = [
+            'contenido_original',
             'remitente',
             'asunto',
-            'contenido_original',
             'motivo_sospecha',
             'declaracion_exposicion',
         ]
         widgets = {
-            'remitente': forms.TextInput(
-                attrs={'placeholder': 'Ej. notificaciones@dominio-externo.com'}
-            ),
-            'asunto': forms.TextInput(
-                attrs={'placeholder': 'Asunto del mensaje sospechoso'}
-            ),
             'contenido_original': forms.Textarea(
                 attrs={
+                    'class': 'form-control',
                     'rows': 8,
-                    'placeholder': 'Pega aquí el contenido completo o encabezados/cuerpo del mensaje sospechoso.',
+                    'placeholder': 'Pega aquí el texto o encabezados del correo sospechoso...',
+                }
+            ),
+            'remitente': forms.TextInput(
+                attrs={
+                    'class': 'form-control',
+                    'placeholder': 'Ej.: remitente@dominio-externo.cl o desconocido',
+                }
+            ),
+            'asunto': forms.TextInput(
+                attrs={
+                    'class': 'form-control',
+                    'placeholder': 'Asunto del correo recibido',
                 }
             ),
             'motivo_sospecha': forms.Textarea(
                 attrs={
+                    'class': 'form-control',
                     'rows': 3,
-                    'placeholder': 'Describe por qué consideras que el mensaje es sospechoso.',
+                    'placeholder': 'Indica por qué te parece sospechoso el mensaje...',
                 }
             ),
-            'declaracion_exposicion': forms.Select(),
+            'declaracion_exposicion': forms.Select(
+                attrs={'class': 'form-select'},
+            ),
+        }
+        labels = {
+            'contenido_original': 'Contenido del correo *',
+            'remitente': 'Remitente / Dirección de correo (opcional)',
+            'asunto': 'Asunto (opcional)',
+            'motivo_sospecha': 'Motivo de sospecha (opcional)',
+            'declaracion_exposicion': 'Declaración de exposición',
         }
 
     def clean_contenido_original(self):
-        contenido = self.cleaned_data.get('contenido_original', '')
-        if not str(contenido).strip():
-            raise ValidationError('Debes pegar el contenido del mensaje sospechoso para registrar el reporte.')
+        contenido = (self.cleaned_data.get('contenido_original') or '').strip()
+        if not contenido:
+            raise forms.ValidationError(
+                'Debe ingresar o pegar el contenido del correo para registrar el reporte.'
+            )
+        if len(contenido) > 100000:
+            raise forms.ValidationError(
+                'El contenido del correo excede el tamaño máximo permitido (100.000 caracteres).'
+            )
         return contenido
 
+    def clean_remitente(self):
+        return (self.cleaned_data.get('remitente') or '').strip()
 
+    def clean_asunto(self):
+        return (self.cleaned_data.get('asunto') or '').strip()
+
+    def clean_motivo_sospecha(self):
+        return (self.cleaned_data.get('motivo_sospecha') or '').strip()
+
+
+# ==============================================================================
+# 3. FORMULARIO DE SOLICITUD DE ANTECEDENTES AL COLABORADOR (RF08 / HU06)
+# ==============================================================================
 class SolicitudAntecedenteForm(forms.ModelForm):
-    """Formulario para solicitar antecedentes adicionales al colaborador en un caso."""
+    """Permite solicitar antecedentes adicionales al colaborador con vencimiento válido."""
 
     class Meta:
         model = SolicitudAntecedente
@@ -61,79 +97,47 @@ class SolicitudAntecedenteForm(forms.ModelForm):
         widgets = {
             'descripcion': forms.Textarea(
                 attrs={
+                    'class': 'form-control',
                     'rows': 3,
-                    'placeholder': 'Indica qué antecedente o aclaración necesita el análisis.',
+                    'placeholder': 'Detalla qué información o antecedente necesitas del colaborador...',
                 }
             ),
             'fecha_vencimiento': forms.DateTimeInput(
-                attrs={'type': 'datetime-local'},
+                attrs={
+                    'class': 'form-control',
+                    'type': 'datetime-local',
+                },
                 format='%Y-%m-%dT%H:%M',
             ),
+        }
+        labels = {
+            'descripcion': 'Antecedente solicitado *',
+            'fecha_vencimiento': 'Fecha de vencimiento (referencia: 5 días hábiles) *',
+        }
+        help_texts = {
+            'fecha_vencimiento': 'Plazo de referencia: 5 días hábiles desde la emisión de la solicitud.',
         }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields['fecha_vencimiento'].input_formats = ['%Y-%m-%dT%H:%M']
+        if not self.is_bound and not self.instance.pk:
+            vencimiento_sugerido = timezone.localtime(timezone.now()) + timedelta(days=7)
+            self.fields['fecha_vencimiento'].initial = vencimiento_sugerido.strftime('%Y-%m-%dT%H:%M')
+
+    def clean_descripcion(self):
+        descripcion = (self.cleaned_data.get('descripcion') or '').strip()
+        if not descripcion:
+            raise forms.ValidationError('Debes describir el antecedente solicitado.')
+        return descripcion
 
     def clean_fecha_vencimiento(self):
         vencimiento = self.cleaned_data.get('fecha_vencimiento')
-        if vencimiento and vencimiento < timezone.now():
-            raise ValidationError('La fecha de vencimiento no puede estar en el pasado.')
+        if vencimiento is None:
+            raise forms.ValidationError('Debes indicar una fecha y hora de vencimiento.')
+        if timezone.is_naive(vencimiento):
+            vencimiento = timezone.make_aware(vencimiento, timezone.get_current_timezone())
+        if vencimiento <= timezone.now():
+            raise forms.ValidationError(
+                'La fecha de vencimiento debe ser posterior al momento actual.'
+            )
         return vencimiento
-
-
-class AporteAntecedenteForm(forms.ModelForm):
-    """Formulario para anexar antecedentes enviados por el colaborador."""
-
-    class Meta:
-        model = AporteAntecedente
-        fields = ['contenido']
-        widgets = {
-            'contenido': forms.Textarea(
-                attrs={
-                    'rows': 4,
-                    'placeholder': 'Ingresa los antecedentes o detalles solicitados.',
-                }
-            ),
-        }
-
-    def clean_contenido(self):
-        contenido = self.cleaned_data.get('contenido', '')
-        if not str(contenido).strip():
-            raise ValidationError('El aporte no puede quedar vacío.')
-        return contenido
-
-
-class ResolucionCasoForm(forms.ModelForm):
-    """Formulario para registrar el dictamen final y cerrar un caso."""
-
-    class Meta:
-        model = Resolucion
-        fields = ['conclusion', 'fundamento', 'recomendaciones']
-        widgets = {
-            'conclusion': forms.Select(),
-            'fundamento': forms.Textarea(
-                attrs={
-                    'rows': 4,
-                    'placeholder': 'Detalla el fundamento técnico y la evidencia revisada.',
-                }
-            ),
-            'recomendaciones': forms.Textarea(
-                attrs={
-                    'rows': 3,
-                    'placeholder': 'Indica las acciones o recomendaciones derivadas del cierre.',
-                }
-            ),
-        }
-
-    def clean_fundamento(self):
-        fundamento = self.cleaned_data.get('fundamento', '')
-        if not str(fundamento).strip():
-            raise ValidationError('El fundamento es obligatorio para emitir la resolución.')
-        return fundamento
-
-    def clean_recomendaciones(self):
-        recomendaciones = self.cleaned_data.get('recomendaciones', '')
-        if not str(recomendaciones).strip():
-            raise ValidationError('Las recomendaciones son obligatorias para emitir la resolución.')
-        return recomendaciones

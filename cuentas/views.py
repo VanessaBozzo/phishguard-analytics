@@ -67,9 +67,9 @@ def obtener_ruta_inicial(usuario):
     elif usuario.tiene_rol_vigente(Usuario.ROL_GERENCIA):
         candidatas = ['casos:indicadores', 'cuentas:inicio']
     elif usuario.tiene_rol_vigente(Usuario.ROL_ANALISTA):
-        candidatas = ['casos:bandeja_atencion', 'cuentas:inicio']
+        candidatas = ['casos:bandeja_casos', 'cuentas:inicio']
     else:
-        candidatas = ['casos:reportar_correo', 'cuentas:inicio']
+        candidatas = ['casos:crear_reporte', 'cuentas:inicio']
 
     for nombre_url in candidatas:
         try:

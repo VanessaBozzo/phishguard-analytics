@@ -97,11 +97,33 @@ class Caso(models.Model):
             models.Index(fields=['fecha_cierre'], name='idx_caso_fecha_cierre'),
         ]
 
+    def _genera_ciclo_en_cadena(self):
+        """Detecta si seguir caso_anterior vuelve a alcanzar este mismo caso."""
+        visitados = set()
+        actual = self.caso_anterior
+        if actual is None and self.caso_anterior_id:
+            actual = Caso.objects.filter(pk=self.caso_anterior_id).first()
+
+        if self.pk:
+            visitados.add(self.pk)
+
+        saltos = 0
+        while actual is not None and saltos < 100:
+            if actual.pk in visitados:
+                return True
+            visitados.add(actual.pk)
+            actual = actual.caso_anterior
+            saltos += 1
+        return False
+
     def clean(self):
-        # Evita autorreferencia directa en cadenas de revisión vinculadas
         if self.pk and self.caso_anterior_id and self.caso_anterior_id == self.pk:
             raise ValidationError(
                 {'caso_anterior': 'Un caso no puede referenciarse a sí mismo como revisión anterior.'}
+            )
+        if self._genera_ciclo_en_cadena():
+            raise ValidationError(
+                {'caso_anterior': 'La cadena de revisiones anteriores no puede formar un ciclo.'}
             )
         if not str(self.contenido_original or '').strip():
             raise ValidationError(
@@ -115,8 +137,13 @@ class Caso(models.Model):
             raise ValidationError(
                 {'fecha_cierre': 'La fecha de cierre no puede ser anterior a la fecha de recepción.'}
             )
-        if self.estado == self.ESTADO_CERRADO and not self.fecha_cierre:
-            self.fecha_cierre = timezone.now()
+        if self.estado == self.ESTADO_CERRADO:
+            if not self.pk or not Resolucion.objects.filter(caso_id=self.pk).exists():
+                raise ValidationError(
+                    {'estado': 'Un caso solo puede marcarse como Cerrado cuando cuenta con una resolución registrada.'}
+                )
+            if not self.fecha_cierre:
+                self.fecha_cierre = timezone.now()
 
     def _generar_codigo_unico(self):
         # Genera un código correlativo anual verificando unicidad en base de datos
