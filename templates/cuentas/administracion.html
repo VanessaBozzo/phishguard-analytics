@@ -1,203 +1,168 @@
+{% extends "base.html" %}
 {% load static %}
-<!DOCTYPE html>
-<html lang="es">
-<head>
-<!-- ==================================================================
-1. METADATOS Y HOJA DE ESTILOS EXTERNA SEPARADA
-================================================================== -->
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Administración de Cuentas y Suplencias - PhishGuard Analytics</title>
-    <link rel="stylesheet" href="{% static 'css/administracion.css' %}">
-</head>
-<body>
-<!-- ==================================================================
-2. ENCABEZADO SUPERIOR Y NAVEGACIÓN BÁSICA DE CUENTAS
-================================================================== -->
-    <header class="topbar">
-        <div class="topbar-marca">PhishGuard Analytics</div>
-        <div class="topbar-usuario">
-            <span>{{ request.user.nombre }} ({{ request.user.rol_principal }})</span>
-            <form action="{% url 'cuentas:logout' %}" method="post" class="form-inline">
-                {% csrf_token %}
-                <button type="submit" class="btn-secundario">Cerrar sesión</button>
-            </form>
-        </div>
-    </header>
 
-    <main class="contenedor-admin">
-        <h1>Administración de cuentas y suplencias</h1>
+{% block title %}Administración de Cuentas y Suplencias - PhishGuard Analytics{% endblock %}
 
-<!-- ==============================================================
-3. MENSAJES DE RETROALIMENTACIÓN DEL SERVIDOR
-============================================================== -->
-        {% if messages %}
-            <section class="mensajes" aria-label="Mensajes del sistema">
-                {% for message in messages %}
-                    <div class="alerta alerta-{{ message.tags }}">{{ message }}</div>
-                {% endfor %}
-            </section>
-        {% endif %}
+{% block nav_admin %}active{% endblock %}
 
-<!-- ==============================================================
-4. FORMULARIO DE ALTA PREVIA DE TRABAJADOR (KAN-40 / RF02)
-============================================================== -->
-        <section class="panel-formulario">
-            <h2>Registrar cuenta previa</h2>
-            <form method="post" novalidate>
-                {% csrf_token %}
-                <input type="hidden" name="accion" value="alta_trabajador">
-                {% if form.non_field_errors %}
-                    <div class="alerta alerta-error">{{ form.non_field_errors }}</div>
-                {% endif %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/administracion.css' %}">
+{% endblock %}
 
-                {% for field in form %}
-                    <div class="campo-grupo">
-                        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-                        {{ field }}
-                        {% if field.errors %}
-                            <div class="error-campo">{{ field.errors }}</div>
-                        {% endif %}
-                    </div>
-                {% endfor %}
+{% block content %}
+<div class="contenedor-admin">
+    <h1>Administración de cuentas y suplencias</h1>
 
-                <button type="submit" class="btn-primario">Guardar cuenta</button>
-            </form>
-        </section>
+    {% if form.non_field_errors %}
+        <div class="alerta alerta-error">{{ form.non_field_errors }}</div>
+    {% endif %}
 
-<!-- ==============================================================
-5. FORMULARIO DE SUPLENCIAS TEMPORALES (KAN-41 / HU11 / RF15)
-============================================================== -->
-        <section class="panel-formulario">
-            <h2>Habilitar suplencia temporal</h2>
-            <form method="post" novalidate>
-                {% csrf_token %}
-                <input type="hidden" name="accion" value="registrar_suplencia">
-                {% if form_suplencia.non_field_errors %}
-                    <div class="alerta alerta-error">{{ form_suplencia.non_field_errors }}</div>
-                {% endif %}
+    <section class="panel-formulario">
+        <h2>Registrar cuenta previa</h2>
+        <form method="post" novalidate>
+            {% csrf_token %}
+            <input type="hidden" name="accion" value="alta_trabajador">
+            {% if form.non_field_errors %}
+                <div class="alerta alerta-error">{{ form.non_field_errors }}</div>
+            {% endif %}
 
-                {% for field in form_suplencia %}
-                    <div class="campo-grupo">
-                        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-                        {{ field }}
-                        {% if field.errors %}
-                            <div class="error-campo">{{ field.errors }}</div>
-                        {% endif %}
-                    </div>
-                {% endfor %}
+            {% for field in form %}
+                <div class="campo-grupo">
+                    <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                    {{ field }}
+                    {% if field.errors %}
+                        <div class="error-campo">{{ field.errors }}</div>
+                    {% endif %}
+                </div>
+            {% endfor %}
 
-                <button type="submit" class="btn-primario">Registrar suplencia</button>
-            </form>
-        </section>
+            <button type="submit" class="btn-primario">Guardar cuenta</button>
+        </form>
+    </section>
 
-<!-- ==============================================================
-6. LISTADO DE CUENTAS REGISTRADAS Y ACTIVACIÓN / DESACTIVACIÓN
-============================================================== -->
-        <section class="panel-listado">
-            <h2>Cuentas registradas</h2>
-            <table class="tabla-cuentas">
-                <thead>
+    <section class="panel-formulario">
+        <h2>Habilitar suplencia temporal</h2>
+        <form method="post" novalidate>
+            {% csrf_token %}
+            <input type="hidden" name="accion" value="registrar_suplencia">
+            {% if form_suplencia.non_field_errors %}
+                <div class="alerta alerta-error">{{ form_suplencia.non_field_errors }}</div>
+            {% endif %}
+
+            {% for field in form_suplencia %}
+                <div class="campo-grupo">
+                    <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                    {{ field }}
+                    {% if field.errors %}
+                        <div class="error-campo">{{ field.errors }}</div>
+                    {% endif %}
+                </div>
+            {% endfor %}
+
+            <button type="submit" class="btn-primario">Registrar suplencia</button>
+        </form>
+    </section>
+
+    <section class="panel-listado">
+        <h2>Cuentas registradas</h2>
+        <table class="tabla-cuentas">
+            <thead>
+                <tr>
+                    <th>Nombre</th>
+                    <th>Correo</th>
+                    <th>Área</th>
+                    <th>Perfil base</th>
+                    <th>Verificada</th>
+                    <th>Activa</th>
+                    <th>Acción</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for u in usuarios %}
                     <tr>
-                        <th>Nombre</th>
-                        <th>Correo</th>
-                        <th>Área</th>
-                        <th>Perfil base</th>
-                        <th>Verificada</th>
-                        <th>Activa</th>
-                        <th>Acción</th>
+                        <td>{{ u.nombre }}</td>
+                        <td>{{ u.email }}</td>
+                        <td>{{ u.area|default:"Sin área" }}</td>
+                        <td>{{ u.rol_principal }}</td>
+                        <td>{% if u.identidad_verificada %}Sí{% else %}No{% endif %}</td>
+                        <td>{% if u.is_active %}Sí{% else %}No{% endif %}</td>
+                        <td>
+                            {% if u.pk == request.user.pk %}
+                                <span>Cuenta actual</span>
+                            {% else %}
+                                <form action="{% url 'cuentas:alternar_activacion_usuario' u.pk %}" method="post" class="form-inline">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn-secundario">
+                                        {% if u.is_active and u.identidad_verificada %}
+                                            Desactivar
+                                        {% else %}
+                                            Activar y verificar
+                                        {% endif %}
+                                    </button>
+                                </form>
+                            {% endif %}
+                        </td>
                     </tr>
-                </thead>
-                <tbody>
-                    {% for u in usuarios %}
-                        <tr>
-                            <td>{{ u.nombre }}</td>
-                            <td>{{ u.email }}</td>
-                            <td>{{ u.area|default:"Sin área" }}</td>
-                            <td>{{ u.rol_principal }}</td>
-                            <td>{% if u.identidad_verificada %}Sí{% else %}No{% endif %}</td>
-                            <td>{% if u.is_active %}Sí{% else %}No{% endif %}</td>
-                            <td>
-                                {% if u.pk == request.user.pk %}
-                                    <span>Cuenta actual</span>
-                                {% else %}
-                                    <form action="{% url 'cuentas:alternar_activacion_usuario' u.pk %}" method="post" class="form-inline">
-                                        {% csrf_token %}
-                                        <button type="submit" class="btn-secundario">
-                                            {% if u.is_active and u.identidad_verificada %}
-                                                Desactivar
-                                            {% else %}
-                                                Activar y verificar
-                                            {% endif %}
-                                        </button>
-                                    </form>
-                                {% endif %}
-                            </td>
-                        </tr>
-                    {% empty %}
-                        <tr>
-                            <td colspan="7">No hay cuentas registradas todavía.</td>
-                        </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </section>
-
-<!-- ==============================================================
-7. HISTORIAL Y REVOCACIÓN DE SUPLENCIAS (KAN-41 / HU11 / RF15)
-============================================================== -->
-        <section class="panel-listado">
-            <h2>Suplencias y habilitaciones registradas</h2>
-            <table class="tabla-cuentas">
-                <thead>
+                {% empty %}
                     <tr>
-                        <th>Suplente</th>
-                        <th>Rol</th>
-                        <th>Autorizador</th>
-                        <th>Motivo</th>
-                        <th>Inicio</th>
-                        <th>Fin</th>
-                        <th>Estado</th>
-                        <th>Acción</th>
+                        <td colspan="7">No hay cuentas registradas todavía.</td>
                     </tr>
-                </thead>
-                <tbody>
-                    {% for h in habilitaciones %}
-                        <tr>
-                            <td>{{ h.usuario.nombre }}</td>
-                            <td>{{ h.rol.nombre }}</td>
-                            <td>{{ h.autorizador.nombre }}</td>
-                            <td>{{ h.motivo }}</td>
-                            <td>{{ h.inicio|date:"d/m/Y H:i" }}</td>
-                            <td>{% if h.fin %}{{ h.fin|date:"d/m/Y H:i" }}{% else %}Sin término{% endif %}</td>
-                            <td>
-                                {% if h.fecha_revocacion %}
-                                    Revocada ({{ h.fecha_revocacion|date:"d/m/Y H:i" }})
-                                {% elif h.esta_vigente %}
-                                    Vigente
-                                {% else %}
-                                    No vigente / Vencida
-                                {% endif %}
-                            </td>
-                            <td>
-                                {% if not h.fecha_revocacion and h.esta_vigente %}
-                                    <form action="{% url 'cuentas:revocar_suplencia' h.pk %}" method="post" class="form-inline">
-                                        {% csrf_token %}
-                                        <button type="submit" class="btn-secundario">Revocar</button>
-                                    </form>
-                                {% else %}
-                                    <span>—</span>
-                                {% endif %}
-                            </td>
-                        </tr>
-                    {% empty %}
-                        <tr>
-                            <td colspan="8">No hay suplencias registradas todavía.</td>
-                        </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </section>
-    </main>
-</body>
-</html>
+                {% endfor %}
+            </tbody>
+        </table>
+    </section>
+
+    <section class="panel-listado">
+        <h2>Suplencias y habilitaciones registradas</h2>
+        <table class="tabla-cuentas">
+            <thead>
+                <tr>
+                    <th>Suplente</th>
+                    <th>Rol</th>
+                    <th>Autorizador</th>
+                    <th>Motivo</th>
+                    <th>Inicio</th>
+                    <th>Fin</th>
+                    <th>Estado</th>
+                    <th>Acción</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for h in habilitaciones %}
+                    <tr>
+                        <td>{{ h.usuario.nombre }}</td>
+                        <td>{{ h.rol.nombre }}</td>
+                        <td>{{ h.autorizador.nombre }}</td>
+                        <td>{{ h.motivo }}</td>
+                        <td>{{ h.inicio|date:"d/m/Y H:i" }}</td>
+                        <td>{% if h.fin %}{{ h.fin|date:"d/m/Y H:i" }}{% else %}Sin término{% endif %}</td>
+                        <td>
+                            {% if h.fecha_revocacion %}
+                                Revocada ({{ h.fecha_revocacion|date:"d/m/Y H:i" }})
+                            {% elif h.esta_vigente %}
+                                Vigente
+                            {% else %}
+                                No vigente / Vencida
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if not h.fecha_revocacion and h.esta_vigente %}
+                                <form action="{% url 'cuentas:revocar_suplencia' h.pk %}" method="post" class="form-inline">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn-secundario">Revocar</button>
+                                </form>
+                            {% else %}
+                                <span>—</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="8">No hay suplencias registradas todavía.</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </section>
+</div>
+{% endblock %}
