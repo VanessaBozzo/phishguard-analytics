@@ -30,6 +30,18 @@ def _registrar_evento_auditoria(actor, accion, tipo_entidad, id_entidad_ref, det
     )
 
 
+def _tiene_suplencia_analista(usuario):
+    """Indica si el usuario posee rol vigente de Analista sin tenerlo como rol principal."""
+    if not usuario or not getattr(usuario, 'is_authenticated', False):
+        return False
+    if not usuario.is_active or not getattr(usuario, 'identidad_verificada', False):
+        return False
+    return (
+        getattr(usuario, 'rol_principal', None) != Usuario.ROL_ANALISTA
+        and usuario.tiene_rol_vigente(Usuario.ROL_ANALISTA)
+    )
+
+
 # ==============================================================================
 # 2. ENRUTAMIENTO INICIAL POR PERFIL, REVOCACIÓN POR VENCIMIENTO Y RBAC (RNF01)
 # ==============================================================================
@@ -165,7 +177,13 @@ def logout_view(request):
 def inicio_view(request):
     """Vista de aterrizaje autenticada mientras se integran las vistas UI02-UI08."""
     revocar_habilitaciones_vencidas()
-    return render(request, 'cuentas/inicio.html')
+    return render(
+        request,
+        'cuentas/inicio.html',
+        {
+            'suplencia_analista': _tiene_suplencia_analista(request.user),
+        },
+    )
 
 
 # ==============================================================================
