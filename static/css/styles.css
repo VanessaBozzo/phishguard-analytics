@@ -1,365 +1,285 @@
 /* ==========================================================================
-   VARIABLES GLOBALES DE DISEÑO Y PALETA CROMÁTICA (PhishGuard Analytics)
+   1. VARIABLES Y ESTILOS BASE COMPARTIDOS (PHISHGUARD ANALYTICS)
    ========================================================================== */
-
 :root {
-    --pg-primary: #0F4C5C;
-    --pg-primary-hover: #0B3A47;
     --pg-bg: #F8FAFC;
     --pg-surface: #FFFFFF;
     --pg-border: #E2E8F0;
     --pg-text: #1F2937;
-    --pg-status-recibido: #2563EB;
-    --pg-status-revision: #D97706;
-    --pg-status-amenaza: #DC2626;
-    --pg-status-cerrado: #15803D;
+    --pg-muted: #4B5563;
+    --pg-primary: #0F4C5C;
+    --pg-primary-hover: #0B3A47;
+    --pg-secondary: #F1F5F9;
+    --pg-secondary-hover: #E2E8F0;
+    --pg-danger: #DC2626;
+    --pg-amber: #D97706;
+    --pg-info: #2563EB;
+    --pg-success: #15803D;
+    --pg-success-bg: #ECFDF5;
+    --pg-error-bg: #FEF2F2;
 }
-
-/* ==========================================================================
-   TIPOGRAFÍA BASE Y JERARQUÍA DE TÍTULOS
-   ========================================================================== */
 
 body {
     background-color: var(--pg-bg);
     color: var(--pg-text);
-    font-family: 'Inter', 'Segoe UI', Arial, sans-serif;
-    font-size: 15px;
-}
-
-.pg-page-title {
-    color: var(--pg-primary);
-    font-size: 24px;
-    font-weight: 700;
-}
-
-.pg-card-title {
-    color: var(--pg-text);
-    font-size: 20px;
-    font-weight: 700;
+    font-family: Inter, "Segoe UI", Arial, sans-serif;
 }
 
 /* ==========================================================================
-   NAVEGACIÓN, IDENTIDAD CORPORATIVA Y LOGOTIPOS
+   2. BARRA SUPERIOR, LOGOS Y PESTAÑAS DE NAVEGACIÓN (BASE.HTML)
    ========================================================================== */
-
 .pg-navbar {
     background-color: var(--pg-surface);
     border-bottom: 1px solid var(--pg-border);
 }
 
-.pg-brand-divider {
-    border-left: 1px solid #CBD5E1;
-    height: 36px;
-}
-
-.pg-brand-divider-lg {
-    border-left: 1px solid #CBD5E1;
-    height: 64px;
-}
-
 .pg-logo-empresa {
-    height: 40px;
+    height: 36px;
     width: auto;
+    max-width: 150px;
     object-fit: contain;
+    display: block;
 }
 
 .pg-logo-plataforma {
-    height: 40px;
+    height: 34px;
     width: auto;
+    max-width: 170px;
     object-fit: contain;
+    display: block;
+}
+
+.pg-logo-empresa-lg {
+    height: 46px;
+    width: auto;
+    max-width: 180px;
+    object-fit: contain;
+    display: block;
+}
+
+.pg-logo-plataforma-lg {
+    height: 42px;
+    width: auto;
+    max-width: 210px;
+    object-fit: contain;
+    display: block;
 }
 
 .pg-logo-empresa-box {
     background-color: var(--pg-surface);
-    padding: 10px 18px;
-    border-radius: 4px;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
-    display: inline-flex;
-    align-items: center;
+    padding: 0.35rem 0.6rem;
+    border-radius: 8px;
 }
 
-.pg-logo-empresa-lg {
-    height: 62px;
-    width: auto;
-    object-fit: contain;
+.pg-brand-divider {
+    width: 1px;
+    height: 28px;
+    background-color: var(--pg-border);
 }
 
-.pg-logo-plataforma-lg {
-    height: 66px;
-    width: auto;
-    object-fit: contain;
+.pg-brand-divider-lg {
+    width: 1px;
+    height: 36px;
+    background-color: var(--pg-border);
 }
 
 .pg-nav-tab {
-    color: #475569;
-    font-weight: 500;
-    padding: 0.65rem 1rem;
-    border-bottom: 3px solid transparent;
+    color: var(--pg-muted);
     text-decoration: none;
-    transition: all 0.15s ease;
+    font-size: 0.9rem;
+    font-weight: 600;
+    padding: 0.45rem 0.8rem;
+    border-radius: 8px;
+    transition: background-color 0.15s ease, color 0.15s ease;
 }
 
-.pg-nav-tab:hover,
-.pg-nav-tab.active {
+.pg-nav-tab:hover {
+    background-color: var(--pg-secondary);
     color: var(--pg-primary);
-    border-bottom-color: var(--pg-primary);
-    font-weight: 600;
+}
+
+.pg-nav-tab.active {
+    background-color: #E6F0F3;
+    color: var(--pg-primary);
 }
 
 /* ==========================================================================
-   BOTONES Y CONTENEDORES DE TARJETA GENERALES
+   3. TARJETAS, TÍTULOS Y BOTONES DE ACCIÓN
    ========================================================================== */
-
-.btn-pg-primary {
-    background-color: var(--pg-primary);
-    border-color: var(--pg-primary);
-    color: #FFFFFF;
-    font-weight: 600;
-}
-
-.btn-pg-primary:hover {
-    background-color: var(--pg-primary-hover);
-    border-color: var(--pg-primary-hover);
-    color: #FFFFFF;
-}
-
-.btn-pg-outline {
-    background-color: var(--pg-surface);
-    border: 1px solid #CBD5E1;
-    color: #334155;
-    font-weight: 500;
-}
-
-.btn-pg-outline:hover {
-    background-color: var(--pg-bg);
-    border-color: #94A3B8;
-    color: #0F172A;
-}
-
 .pg-card {
     background-color: var(--pg-surface);
     border: 1px solid var(--pg-border);
     border-radius: 12px;
-    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+    box-shadow: 0 1px 4px rgba(31, 41, 55, 0.04);
 }
 
-/* ==========================================================================
-   BADGES SEMÁNTICOS DE ESTADO Y PRIORIDAD (Tabla 37)
-   ========================================================================== */
+.pg-page-title {
+    font-size: 1.45rem;
+    font-weight: 700;
+    color: var(--pg-primary);
+}
 
-.pg-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    padding: 0.25rem 0.65rem;
-    border-radius: 6px;
-    font-size: 0.8125rem;
+.btn-pg-primary {
+    background-color: var(--pg-primary);
+    border-color: var(--pg-primary);
+    color: var(--pg-surface);
     font-weight: 600;
 }
 
-.pg-badge-recibido {
-    background-color: #DBEAFE;
-    color: var(--pg-status-recibido);
+.btn-pg-primary:hover,
+.btn-pg-primary:focus {
+    background-color: var(--pg-primary-hover);
+    border-color: var(--pg-primary-hover);
+    color: var(--pg-surface);
 }
 
-.pg-badge-revision,
-.pg-badge-esperando,
-.pg-badge-media {
-    background-color: #FEF3C7;
-    color: var(--pg-status-revision);
+.btn-pg-outline {
+    background-color: var(--pg-surface);
+    border: 1px solid var(--pg-border);
+    color: var(--pg-text);
+    font-weight: 600;
 }
 
-.pg-badge-amenaza,
-.pg-badge-alta {
-    background-color: #FEE2E2;
-    color: var(--pg-status-amenaza);
-}
-
-.pg-badge-cerrado,
-.pg-badge-descartado {
-    background-color: #DCFCE7;
-    color: var(--pg-status-cerrado);
-}
-
-.pg-badge-baja {
-    background-color: #F1F5F9;
-    color: #475569;
+.btn-pg-outline:hover,
+.btn-pg-outline:focus {
+    background-color: var(--pg-secondary);
+    border-color: var(--pg-border);
+    color: var(--pg-primary);
 }
 
 /* ==========================================================================
-   ALERTAS GENERALES Y ACCESIBILIDAD DE FOCO EN TECLADO
+   4. VISTA DE INICIO DE SESIÓN (LOGIN.HTML)
    ========================================================================== */
-
-.pg-alert-error {
-    background-color: #FEF2F2;
-    border: 1px solid #DC2626;
-    color: #991B1B;
-    border-radius: 8px;
-    font-size: 0.875rem;
-}
-
-.form-control:focus,
-.form-select:focus,
-.btn:focus-visible,
-a:focus-visible {
-    outline: 2px solid var(--pg-primary);
-    outline-offset: 2px;
-}
-
-/* ==========================================================================
-   UI01 - INICIO DE SESIÓN (templates/cuentas/login.html)
-   ========================================================================== */
-
 .pg-login-body {
     min-height: 100vh;
-    margin: 0;
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 24px 16px;
+    padding: 2rem 1rem;
     background-color: var(--pg-bg);
 }
 
 .pg-login-wrapper {
     width: 100%;
     max-width: 440px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 20px;
 }
 
 .pg-login-header {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 16px;
-    flex-wrap: wrap;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
 }
 
 .pg-login-logo-empresa {
-    height: 44px;
+    height: 40px;
     width: auto;
+    max-width: 150px;
+    object-fit: contain;
+}
+
+.pg-login-logo-app {
+    height: 36px;
+    width: auto;
+    max-width: 175px;
     object-fit: contain;
 }
 
 .pg-login-divider {
     width: 1px;
-    height: 36px;
-    background-color: #CBD5E1;
-}
-
-.pg-login-logo-app {
-    height: 46px;
-    width: auto;
-    object-fit: contain;
+    height: 30px;
+    background-color: var(--pg-border);
 }
 
 .pg-login-card {
-    width: 100%;
     background-color: var(--pg-surface);
     border: 1px solid var(--pg-border);
     border-radius: 12px;
-    padding: 28px 24px;
-    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+    padding: 2rem 1.75rem;
+    box-shadow: 0 2px 8px rgba(31, 41, 55, 0.05);
 }
 
 .pg-login-title {
-    margin: 0 0 20px;
-    text-align: center;
-    color: var(--pg-primary);
-    font-size: 24px;
+    font-size: 1.35rem;
     font-weight: 700;
+    color: var(--pg-primary);
+    margin: 0 0 1.25rem;
 }
 
-/* --- Mensajes de alerta y validación en login --- */
 .pg-alertas {
-    margin-bottom: 16px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
+    margin-bottom: 1rem;
 }
 
 .pg-alerta {
-    margin: 0;
-    padding: 10px 12px;
+    padding: 0.7rem 0.9rem;
     border-radius: 8px;
-    font-size: 14px;
-    line-height: 1.4;
+    font-size: 0.88rem;
+    margin: 0 0 0.5rem;
+    background-color: var(--pg-error-bg);
+    color: var(--pg-danger);
+    border: 1px solid #FECACA;
 }
 
-.pg-alerta-error {
-    background-color: #FEF2F2;
-    border: 1px solid #DC2626;
-    color: #991B1B;
-}
-
-.pg-alerta-info,
 .pg-alerta-success {
-    background-color: #EFF6FF;
-    border: 1px solid #2563EB;
-    color: #1E40AF;
-}
-
-.pg-error-campo {
-    margin-top: 6px;
-    color: #991B1B;
-    font-size: 13px;
-}
-
-/* --- Campos y botón principal en login --- */
-.pg-login-form {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
+    background-color: var(--pg-success-bg);
+    color: var(--pg-success);
+    border-color: #BBF7D0;
 }
 
 .pg-campo {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
+    margin-bottom: 1rem;
 }
 
 .pg-label {
-    font-size: 14px;
+    display: block;
+    font-size: 0.9rem;
     font-weight: 600;
+    margin-bottom: 0.35rem;
     color: var(--pg-text);
 }
 
-.pg-login-form .form-control {
+.pg-campo input {
     width: 100%;
-    padding: 10px 12px;
-    font-size: 15px;
+    box-sizing: border-box;
+    padding: 0.55rem 0.75rem;
+    border: 1px solid var(--pg-border);
+    border-radius: 8px;
+    font-size: 0.92rem;
     color: var(--pg-text);
     background-color: var(--pg-surface);
-    border: 1px solid #CBD5E1;
-    border-radius: 8px;
-    box-sizing: border-box;
+}
+
+.pg-campo input:focus {
+    outline: none;
+    border-color: var(--pg-primary);
+}
+
+.pg-error-campo {
+    color: var(--pg-danger);
+    font-size: 0.84rem;
+    margin-top: 0.3rem;
 }
 
 .pg-btn-primario {
     width: 100%;
-    margin-top: 4px;
-    padding: 11px 16px;
-    background-color: var(--pg-primary);
-    border: 1px solid var(--pg-primary);
+    padding: 0.65rem 1rem;
+    border: none;
     border-radius: 8px;
-    color: #FFFFFF;
-    font-size: 15px;
+    background-color: var(--pg-primary);
+    color: var(--pg-surface);
+    font-size: 0.95rem;
     font-weight: 600;
     cursor: pointer;
-    transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .pg-btn-primario:hover {
     background-color: var(--pg-primary-hover);
-    border-color: var(--pg-primary-hover);
 }
 
 .pg-login-ayuda {
-    margin: 18px 0 0;
+    margin: 1rem 0 0;
+    font-size: 0.82rem;
+    color: var(--pg-muted);
     text-align: center;
-    font-size: 13px;
-    line-height: 1.45;
-    color: #475569;
 }
