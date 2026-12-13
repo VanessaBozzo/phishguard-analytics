@@ -23,11 +23,12 @@ from django.urls import include, path
 
 
 # ==============================================================================
-# 2. RUTAS RAÍZ Y DELEGACIÓN A APLICACIONES (ADMIN, CUENTAS, CASOS)
+# 2. RUTAS RAÍZ Y DELEGACIÓN A APLICACIONES (ADMIN, CUENTAS, CASOS, NOTIFICACIONES)
 # ==============================================================================
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('cuentas/', include('cuentas.urls')),
     path('casos/', include('casos.urls')),
+    path('notificaciones/', include('notificaciones.urls')),
     path('', lambda request: redirect('cuentas:login'), name='raiz'),
 ]
