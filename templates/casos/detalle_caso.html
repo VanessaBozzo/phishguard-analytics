@@ -188,19 +188,27 @@
                     {% csrf_token %}
                     <div class="mb-2">
                         <label for="id_responsable" class="form-label small">Responsable</label>
-                        <select name="responsable_id" id="id_responsable" class="form-select form-select-sm">
-                            <option value="{{ request.user.pk }}">Tomar caso yo ({{ request.user.nombre }})</option>
-                            {% for ana in analistas_disponibles %}
-                                {% if ana.pk != request.user.pk %}
-                                    <option value="{{ ana.pk }}">{{ ana.nombre }}</option>
-                                {% endif %}
-                            {% endfor %}
-                        </select>
+                        {% if request.user.rol_principal == 'Superadmin' %}
+                            <select name="responsable_id" id="id_responsable" class="form-select form-select-sm">
+                                <option value="{{ request.user.pk }}">Tomar caso yo ({{ request.user.nombre }})</option>
+                                {% for ana in analistas_disponibles %}
+                                    {% if ana.pk != request.user.pk %}
+                                        <option value="{{ ana.pk }}">{{ ana.nombre }}</option>
+                                    {% endif %}
+                                {% endfor %}
+                            </select>
+                        {% else %}
+                            <select name="responsable_id" id="id_responsable" class="form-select form-select-sm">
+                                <option value="{{ request.user.pk }}">Tomar caso yo ({{ request.user.nombre }})</option>
+                            </select>
+                        {% endif %}
                     </div>
-                    <div class="mb-2">
-                        <label for="id_motivo_asig" class="form-label small">Motivo</label>
-                        <input type="text" name="motivo" id="id_motivo_asig" class="form-control form-control-sm" placeholder="Motivo de asignación o transferencia">
-                    </div>
+                    {% if request.user.rol_principal == 'Superadmin' %}
+                        <div class="mb-2">
+                            <label for="id_motivo_asig" class="form-label small">Motivo</label>
+                            <input type="text" name="motivo" id="id_motivo_asig" class="form-control form-control-sm" placeholder="Motivo de asignación o transferencia">
+                        </div>
+                    {% endif %}
                     <button type="submit" class="btn btn-sm btn-pg-primary w-100">Guardar asignación</button>
                 </form>
             </div>

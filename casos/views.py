@@ -1,7 +1,7 @@
 # ==============================================================================
 # 1. IMPORTACIONES DE VISTAS, MODELOS, FORMULARIOS Y UTILIDADES DE CASOS
 # ==============================================================================
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 import re
 
 from django.contrib import messages
@@ -11,11 +11,16 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import Prefetch, Q
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import cache_control
 from django.views.decorators.http import require_POST
 
-from cuentas.models import EventoAuditoria, Usuario
+from cuentas.models import Area, EventoAuditoria, Habilitacion, Usuario
+from notificaciones.services import (
+    emitir_notificacion,
+    obtener_destinatarios_analistas_activos,
+)
 
 from .forms import ReporteCasoForm, SolicitudAntecedenteForm
 from .models import (
@@ -36,6 +41,21 @@ URL_REGEX = re.compile(r'https?://[^\s<>"\']+|www\.[^\s<>"\']+', re.IGNORECASE)
 # ==============================================================================
 # 2. FUNCIONES AUXILIARES DE PERMISOS, AUDITORÍA Y EXTRACCIÓN DE ENLACES
 # ==============================================================================
+def _sumar_dias_habiles(fecha_base, dias_habiles=5):
+    """Suma días hábiles (lunes a viernes) conservando la hora local de referencia."""
+    local_dt = timezone.localtime(fecha_base)
+    restantes = dias_habiles
+    actual = local_dt
+    while restantes > 0:
+        actual = actual + timedelta(days=1)
+        if actual.weekday() < 5:
+            restantes -= 1
+    return timezone.make_aware(
+        datetime.combine(actual.date(), time(local_dt.hour, local_dt.minute)),
+        local_dt.tzinfo,
+    )
+
+
 def _registrar_evento_caso(actor, accion, id_entidad_ref, detalle_tecnico=''):
     """Registra eventos de auditoría sin incluir contenido completo de correos."""
     actor_valido = actor if getattr(actor, 'is_authenticated', False) else None
@@ -59,6 +79,44 @@ def _es_analista_o_reemplazo(usuario):
         or usuario.tiene_rol_vigente(Usuario.ROL_SUPERADMIN)
         or usuario.tiene_permiso('casos.bandeja_casos')
         or usuario.tiene_permiso('casos.bandeja_atencion')
+    )
+
+
+def _tiene_suplencia_analista(usuario, es_analista=None):
+    """Indica si un usuario con rol base distinto de Analista opera con rol vigente de Analista."""
+    if not usuario or not getattr(usuario, 'is_authenticated', False):
+        return False
+    if not usuario.is_active or not getattr(usuario, 'identidad_verificada', False):
+        return False
+    if getattr(usuario, 'rol_principal', None) == Usuario.ROL_ANALISTA:
+        return False
+    if es_analista is not None:
+        return bool(es_analista) and usuario.tiene_rol_vigente(Usuario.ROL_ANALISTA)
+    return usuario.tiene_rol_vigente(Usuario.ROL_ANALISTA)
+
+
+def _obtener_analistas_disponibles(es_analista):
+    """Retorna usuarios activos y verificados con rol principal o suplencia vigente de Analista/Superadmin."""
+    if not es_analista:
+        return User.objects.none()
+    ahora = timezone.now()
+    suplencias_vigentes_ids = Habilitacion.objects.filter(
+        rol__nombre=Usuario.ROL_ANALISTA,
+        fecha_revocacion__isnull=True,
+        inicio__lte=ahora,
+    ).filter(
+        Q(fin__isnull=True) | Q(fin__gte=ahora)
+    ).values_list('usuario_id', flat=True)
+
+    return (
+        User.objects.filter(is_active=True, identidad_verificada=True)
+        .filter(
+            Q(rol_principal=Usuario.ROL_ANALISTA)
+            | Q(rol_principal=Usuario.ROL_SUPERADMIN)
+            | Q(pk__in=suplencias_vigentes_ids)
+        )
+        .distinct()
+        .order_by('nombre')
     )
 
 
@@ -102,6 +160,20 @@ def _asignacion_activa(caso):
     return caso.asignaciones.filter(fin__isnull=True).select_related('responsable').first()
 
 
+def _resolver_area_reporte_id(usuario):
+    """Obtiene el área del usuario o una área activa por defecto sin dejar nula."""
+    area_id = getattr(usuario, 'area_id', None)
+    if area_id:
+        return area_id
+    area_defecto = (
+        Area.objects.filter(activa=True).order_by('pk').first()
+        or Area.objects.order_by('pk').first()
+    )
+    if area_defecto is None:
+        area_defecto = Area.objects.create(nombre='Operaciones', activa=True)
+    return area_defecto.pk
+
+
 # ==============================================================================
 # 3. VISTAS DE REPORTE, BANDEJA Y DETALLE DE CASO (RF03–RF11 / HU02–HU08)
 # ==============================================================================
@@ -123,8 +195,7 @@ def crear_reporte(request):
             with transaction.atomic():
                 caso = form.save(commit=False)
                 caso.autor = request.user
-                if getattr(request.user, 'area_id', None):
-                    caso.area_reporte_id = request.user.area_id
+                caso.area_reporte_id = _resolver_area_reporte_id(request.user)
                 if caso_previo is not None:
                     caso.caso_anterior = caso_previo
                 caso.estado = Caso.ESTADO_RECIBIDO
@@ -162,6 +233,21 @@ def crear_reporte(request):
                     ),
                 )
 
+                url_caso = reverse('casos:detalle_caso', kwargs={'pk': caso.pk})
+                for analista in obtener_destinatarios_analistas_activos(excluir_usuario_id=request.user.pk):
+                    emitir_notificacion(
+                        destinatario=analista,
+                        titulo=f'Nuevo reporte {caso.codigo} ({caso.prioridad})',
+                        mensaje=(
+                            f'Se registró el caso {caso.codigo} en estado {caso.estado} '
+                            f'con prioridad {caso.prioridad}.'
+                        ),
+                        caso=caso,
+                        url_destino=url_caso,
+                        enviar_correo=False,
+                        actor=request.user,
+                    )
+
             messages.success(
                 request,
                 f'Reporte registrado correctamente con el código {caso.codigo}.',
@@ -176,6 +262,7 @@ def crear_reporte(request):
         {
             'form': form,
             'caso_previo': caso_previo,
+            'suplencia_analista': _tiene_suplencia_analista(request.user),
         },
     )
 
@@ -220,6 +307,7 @@ def bandeja_casos(request):
         {
             'casos': casos,
             'es_analista': es_analista,
+            'suplencia_analista': _tiene_suplencia_analista(request.user, es_analista),
             'estado_filtro': estado_filtro,
             'prioridad_filtro': prioridad_filtro,
             'consulta_filtro': consulta_filtro,
@@ -242,16 +330,7 @@ def detalle_caso(request, pk):
         raise PermissionDenied('No tienes permiso para acceder a este caso.')
 
     resolucion_existente = Resolucion.objects.filter(caso=caso).select_related('analista').first()
-    analistas_disponibles = (
-        User.objects.filter(is_active=True, identidad_verificada=True)
-        .filter(
-            Q(rol_principal=Usuario.ROL_ANALISTA)
-            | Q(rol_principal=Usuario.ROL_SUPERADMIN)
-        )
-        .order_by('nombre')
-        if es_analista
-        else User.objects.none()
-    )
+    analistas_disponibles = _obtener_analistas_disponibles(es_analista)
 
     return render(
         request,
@@ -259,6 +338,7 @@ def detalle_caso(request, pk):
         {
             'caso': caso,
             'es_analista': es_analista,
+            'suplencia_analista': _tiene_suplencia_analista(request.user, es_analista),
             'form_solicitud': SolicitudAntecedenteForm(),
             'enlaces': caso.enlaces_detectados.all(),
             'analisis_list': caso.analisis_preliminares.all(),
@@ -279,16 +359,16 @@ def detalle_caso(request, pk):
 @require_POST
 @login_required
 def tomar_o_transferir_caso(request, pk):
-    """Asigna o transfiere el responsable activo de un caso (RF07 / HU05)."""
+    """Asigna el caso al analista actual o transfiere con permiso y motivo obligatorio."""
     if not _es_analista_o_reemplazo(request.user):
-        raise PermissionDenied('Solo un analista o usuario habilitado puede asignar casos.')
+        raise PermissionDenied('Solo un analista o usuario habilitado puede gestionar asignaciones.')
 
     caso = get_object_or_404(Caso, pk=pk)
     if Resolucion.objects.filter(caso=caso).exists() or caso.estado == Caso.ESTADO_CERRADO:
         messages.error(request, 'No es posible reasignar un caso ya cerrado.')
         return redirect('casos:detalle_caso', pk=caso.pk)
 
-    responsable_id = request.POST.get('responsable_id')
+    responsable_id = (request.POST.get('responsable_id') or '').strip()
     if responsable_id:
         nuevo_responsable = get_object_or_404(
             User,
@@ -299,13 +379,30 @@ def tomar_o_transferir_caso(request, pk):
     else:
         nuevo_responsable = request.user
 
-    motivo = (request.POST.get('motivo') or '').strip()
-    if not motivo:
-        motivo = (
-            'Toma de caso para atención inicial'
-            if nuevo_responsable.pk == request.user.pk
-            else 'Transferencia de responsabilidad entre analistas'
+    es_transferencia = nuevo_responsable.pk != request.user.pk
+    puede_transferir = (
+        request.user.tiene_rol_vigente(Usuario.ROL_SUPERADMIN)
+        or request.user.tiene_permiso('casos.transferir_casos')
+        or request.user.tiene_permiso('cuentas.reasignar_casos')
+    )
+
+    if es_transferencia and not puede_transferir:
+        messages.error(
+            request,
+            'Solo Superadmin o un usuario con permiso de reasignación puede transferir casos a otro responsable.',
         )
+        return redirect('casos:detalle_caso', pk=caso.pk)
+
+    motivo = (request.POST.get('motivo') or '').strip()
+    if es_transferencia and not motivo:
+        messages.error(
+            request,
+            'Debes ingresar un motivo obligatorio para transferir el caso a otro responsable.',
+        )
+        return redirect('casos:detalle_caso', pk=caso.pk)
+
+    if not motivo:
+        motivo = 'Toma de caso para atención inicial'
 
     ahora = timezone.now()
     with transaction.atomic():
@@ -335,13 +432,28 @@ def tomar_o_transferir_caso(request, pk):
 
         _registrar_evento_caso(
             actor=request.user,
-            accion='CASO_ASIGNADO',
+            accion='CASO_TRANSFERIDO' if es_transferencia else 'CASO_ASIGNADO',
             id_entidad_ref=caso_bloqueado.pk,
             detalle_tecnico=(
                 f'codigo={caso_bloqueado.codigo}; responsable_id={nuevo_responsable.pk}; '
-                f'estado={caso_bloqueado.estado}'
+                f'estado={caso_bloqueado.estado}; transferencia={es_transferencia}'
             ),
         )
+
+        if nuevo_responsable.pk != request.user.pk:
+            url_caso = reverse('casos:detalle_caso', kwargs={'pk': caso_bloqueado.pk})
+            emitir_notificacion(
+                destinatario=nuevo_responsable,
+                titulo=f'Caso {caso_bloqueado.codigo} asignado',
+                mensaje=(
+                    f'Se te asignó el caso {caso_bloqueado.codigo} en estado '
+                    f'{caso_bloqueado.estado}.'
+                ),
+                caso=caso_bloqueado,
+                url_destino=url_caso,
+                enviar_correo=False,
+                actor=request.user,
+            )
 
     messages.success(
         request,
@@ -371,7 +483,7 @@ def solicitar_antecedentes(request, pk):
             solicitud.solicitante = request.user
             solicitud.fecha_solicitud = ahora
             if not solicitud.fecha_vencimiento:
-                solicitud.fecha_vencimiento = ahora + timedelta(days=7)
+                solicitud.fecha_vencimiento = _sumar_dias_habiles(ahora, dias_habiles=5)
             solicitud.estado = SolicitudAntecedente.ESTADO_PENDIENTE
             solicitud.save()
 
@@ -386,6 +498,19 @@ def solicitar_antecedentes(request, pk):
                 accion='ANTECEDENTES_SOLICITADOS',
                 id_entidad_ref=caso.pk,
                 detalle_tecnico=f'solicitud_id={solicitud.pk}; codigo={caso.codigo}',
+            )
+
+            url_caso = reverse('casos:detalle_caso', kwargs={'pk': caso.pk})
+            emitir_notificacion(
+                destinatario=caso.autor,
+                titulo=f'Antecedentes solicitados en {caso.codigo}',
+                mensaje=(
+                    f'Un analista solicitó antecedentes adicionales para el caso {caso.codigo}.'
+                ),
+                caso=caso,
+                url_destino=url_caso,
+                enviar_correo=True,
+                actor=request.user,
             )
 
         messages.success(request, 'Solicitud de antecedentes registrada.')
@@ -514,6 +639,20 @@ def resolver_caso(request, pk):
                 f'codigo={caso_bloqueado.codigo}; conclusion={resolucion.conclusion}; '
                 f'resolucion_id={resolucion.pk}'
             ),
+        )
+
+        url_caso = reverse('casos:detalle_caso', kwargs={'pk': caso_bloqueado.pk})
+        emitir_notificacion(
+            destinatario=caso_bloqueado.autor,
+            titulo=f'Caso {caso_bloqueado.codigo} resuelto',
+            mensaje=(
+                f'El caso {caso_bloqueado.codigo} fue cerrado con conclusión: '
+                f'{resolucion.get_conclusion_display()}.'
+            ),
+            caso=caso_bloqueado,
+            url_destino=url_caso,
+            enviar_correo=True,
+            actor=request.user,
         )
 
     messages.success(request, f'Caso {caso.codigo} resuelto y cerrado correctamente.')

@@ -1,12 +1,27 @@
 # ==============================================================================
 # 1. IMPORTACIONES DE FORMULARIOS DE CASOS Y MODELOS ASOCIADOS
 # ==============================================================================
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 
 from django import forms
 from django.utils import timezone
 
 from .models import Caso, SolicitudAntecedente
+
+
+def _sumar_dias_habiles(fecha_base, dias_habiles=5):
+    """Suma días hábiles (lunes a viernes) conservando la hora local de referencia."""
+    local_dt = timezone.localtime(fecha_base)
+    restantes = dias_habiles
+    actual = local_dt
+    while restantes > 0:
+        actual = actual + timedelta(days=1)
+        if actual.weekday() < 5:
+            restantes -= 1
+    return timezone.make_aware(
+        datetime.combine(actual.date(), time(local_dt.hour, local_dt.minute)),
+        local_dt.tzinfo,
+    )
 
 
 # ==============================================================================
@@ -121,8 +136,10 @@ class SolicitudAntecedenteForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         if not self.is_bound and not self.instance.pk:
-            vencimiento_sugerido = timezone.localtime(timezone.now()) + timedelta(days=7)
-            self.fields['fecha_vencimiento'].initial = vencimiento_sugerido.strftime('%Y-%m-%dT%H:%M')
+            vencimiento_sugerido = _sumar_dias_habiles(timezone.now(), dias_habiles=5)
+            self.fields['fecha_vencimiento'].initial = timezone.localtime(vencimiento_sugerido).strftime(
+                '%Y-%m-%dT%H:%M'
+            )
 
     def clean_descripcion(self):
         descripcion = (self.cleaned_data.get('descripcion') or '').strip()

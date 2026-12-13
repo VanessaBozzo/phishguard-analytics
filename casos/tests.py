@@ -9,8 +9,17 @@ from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from cuentas.models import Area, EventoAuditoria, Permiso, Rol, RolPermiso, Usuario
+from cuentas.models import (
+    Area,
+    EventoAuditoria,
+    Habilitacion,
+    Permiso,
+    Rol,
+    RolPermiso,
+    Usuario,
+)
 
+from .forms import SolicitudAntecedenteForm
 from .models import (
     AnalisisPreliminar,
     AporteAntecedente,
@@ -221,3 +230,155 @@ class CasosFlujoYSeguridadTests(TestCase):
         caso_1.caso_anterior = caso_2
         with self.assertRaises(ValidationError):
             caso_1.full_clean()
+
+
+# ==============================================================================
+# 3. PRUEBAS DE SUPLENCIA DE ANALISTA, DISPONIBILIDAD Y VENCIMIENTO DE 5 DÍAS HÁBILES
+# ==============================================================================
+class SuplenciaYVencimientoCasosTests(TestCase):
+    """Verifica suplencia vigente en contexto/disponibilidad y vencimiento por defecto en 5 días hábiles."""
+
+    def setUp(self):
+        self.area = Area.objects.create(nombre='Operaciones', activa=True)
+        self.rol_analista, _ = Rol.objects.get_or_create(nombre=Usuario.ROL_ANALISTA)
+        self.perm_bandeja, _ = Permiso.objects.get_or_create(codigo='casos.bandeja_casos')
+        RolPermiso.objects.get_or_create(rol=self.rol_analista, permiso=self.perm_bandeja)
+
+        self.superadmin = Usuario.objects.create_user(
+            email='admin@phishguard.cl',
+            nombre='Admin Autorizador',
+            password='Password123!',
+            area=self.area,
+            rol_principal=Usuario.ROL_SUPERADMIN,
+            identidad_verificada=True,
+            is_active=True,
+        )
+        self.colaborador = Usuario.objects.create_user(
+            email='colaborador@phishguard.cl',
+            nombre='Colaborador Base',
+            password='Password123!',
+            area=self.area,
+            rol_principal=Usuario.ROL_COLABORADOR,
+            identidad_verificada=True,
+            is_active=True,
+        )
+        self.suplente_vigente = Usuario.objects.create_user(
+            email='suplente.vigente@phishguard.cl',
+            nombre='Suplente Vigente',
+            password='Password123!',
+            area=self.area,
+            rol_principal=Usuario.ROL_COLABORADOR,
+            identidad_verificada=True,
+            is_active=True,
+        )
+        self.suplente_vencido = Usuario.objects.create_user(
+            email='suplente.vencido@phishguard.cl',
+            nombre='Suplente Vencido',
+            password='Password123!',
+            area=self.area,
+            rol_principal=Usuario.ROL_COLABORADOR,
+            identidad_verificada=True,
+            is_active=True,
+        )
+        self.suplente_revocado = Usuario.objects.create_user(
+            email='suplente.revocado@phishguard.cl',
+            nombre='Suplente Revocado',
+            password='Password123!',
+            area=self.area,
+            rol_principal=Usuario.ROL_COLABORADOR,
+            identidad_verificada=True,
+            is_active=True,
+        )
+        self.suplente_futuro = Usuario.objects.create_user(
+            email='suplente.futuro@phishguard.cl',
+            nombre='Suplente Futuro',
+            password='Password123!',
+            area=self.area,
+            rol_principal=Usuario.ROL_COLABORADOR,
+            identidad_verificada=True,
+            is_active=True,
+        )
+
+        ahora = timezone.now()
+        Habilitacion.objects.create(
+            usuario=self.suplente_vigente,
+            rol=self.rol_analista,
+            autorizador=self.superadmin,
+            motivo='Suplencia vigente de prueba',
+            inicio=ahora - timedelta(days=2),
+            fin=ahora + timedelta(days=5),
+        )
+        Habilitacion.objects.create(
+            usuario=self.suplente_vencido,
+            rol=self.rol_analista,
+            autorizador=self.superadmin,
+            motivo='Suplencia ya vencida',
+            inicio=ahora - timedelta(days=10),
+            fin=ahora - timedelta(days=2),
+        )
+        hab_revocada = Habilitacion.objects.create(
+            usuario=self.suplente_revocado,
+            rol=self.rol_analista,
+            autorizador=self.superadmin,
+            motivo='Suplencia revocada en prueba',
+            inicio=ahora - timedelta(days=3),
+            fin=ahora + timedelta(days=4),
+        )
+        hab_revocada.revocar(fecha=ahora - timedelta(hours=2))
+
+        Habilitacion.objects.create(
+            usuario=self.suplente_futuro,
+            rol=self.rol_analista,
+            autorizador=self.superadmin,
+            motivo='Suplencia futura',
+            inicio=ahora + timedelta(days=3),
+            fin=ahora + timedelta(days=8),
+        )
+
+        self.caso = Caso.objects.create(
+            autor=self.colaborador,
+            area_reporte=self.area,
+            contenido_original='Mensaje de prueba con enlace https://ejemplo.test/verificar',
+            asunto='Asunto de prueba',
+            estado=Caso.ESTADO_EN_REVISION,
+        )
+        self.client = Client()
+
+    def test_suplencia_analista_en_contexto_y_analistas_disponibles(self):
+        self.client.force_login(self.suplente_vigente)
+
+        for resp in [
+            self.client.get(reverse('casos:crear_reporte')),
+            self.client.get(reverse('casos:bandeja_casos')),
+            self.client.get(reverse('casos:detalle_caso', args=[self.caso.pk])),
+        ]:
+            self.assertEqual(resp.status_code, 200)
+            self.assertTrue(resp.context.get('suplencia_analista'))
+
+        resp_detalle = self.client.get(reverse('casos:detalle_caso', args=[self.caso.pk]))
+        disponibles_ids = {u.pk for u in resp_detalle.context.get('analistas_disponibles', [])}
+        self.assertIn(self.suplente_vigente.pk, disponibles_ids)
+        self.assertNotIn(self.suplente_vencido.pk, disponibles_ids)
+        self.assertNotIn(self.suplente_revocado.pk, disponibles_ids)
+        self.assertNotIn(self.suplente_futuro.pk, disponibles_ids)
+
+    def test_solicitar_antecedentes_aplica_vencimiento_por_defecto_de_cinco_dias_habiles(self):
+        self.client.force_login(self.suplente_vigente)
+        antes_post = timezone.now()
+
+        form_inicial = SolicitudAntecedenteForm()
+        vencimiento_sugerido = form_inicial.fields['fecha_vencimiento'].initial
+
+        resp = self.client.post(
+            reverse('casos:solicitar_antecedentes', args=[self.caso.pk]),
+            {
+                'descripcion': 'Solicitar confirmación de antecedentes con vencimiento de 5 días hábiles.',
+                'fecha_vencimiento': vencimiento_sugerido,
+            },
+        )
+        self.assertEqual(resp.status_code, 302)
+
+        solicitud = SolicitudAntecedente.objects.get(caso=self.caso)
+        self.assertIsNotNone(solicitud.fecha_vencimiento)
+        self.assertGreater(solicitud.fecha_vencimiento, antes_post + timedelta(days=4))
+        self.assertLessEqual(solicitud.fecha_vencimiento, antes_post + timedelta(days=8))
