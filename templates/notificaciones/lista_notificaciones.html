@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+
+{% block title %}Notificaciones | PhishGuard Analytics{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h1 class="pg-page-title mb-1">Notificaciones</h1>
+        <p class="text-muted mb-0">
+            Avisos internos del sistema y seguimiento de envíos de correo ({{ total_no_leidas }} sin leer).
+        </p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{% url 'notificaciones:lista' %}" class="btn btn-sm {% if not estado_filtro %}btn-pg-primary{% else %}btn-pg-outline{% endif %}">
+            Todas
+        </a>
+        <a href="{% url 'notificaciones:lista' %}?estado=no_leidas" class="btn btn-sm {% if estado_filtro == 'no_leidas' %}btn-pg-primary{% else %}btn-pg-outline{% endif %}">
+            No leídas
+        </a>
+        <a href="{% url 'notificaciones:lista' %}?estado=leidas" class="btn btn-sm {% if estado_filtro == 'leidas' %}btn-pg-primary{% else %}btn-pg-outline{% endif %}">
+            Leídas
+        </a>
+        {% if total_no_leidas > 0 %}
+            <form method="post" action="{% url 'notificaciones:marcar_todas_leidas' %}" class="d-inline">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-sm btn-pg-outline">Marcar todas como leídas</button>
+            </form>
+        {% endif %}
+    </div>
+</div>
+
+<div class="pg-card p-4 mb-4">
+    <h2 class="h6 fw-bold mb-3">Avisos internos</h2>
+    {% if avisos_internos %}
+        <div class="list-group list-group-flush">
+            {% for aviso in avisos_internos %}
+                <div class="list-group-item px-0 py-3 d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+                    <div>
+                        <div class="d-flex align-items-center gap-2 mb-1">
+                            {% if not aviso.leida %}
+                                <span class="badge text-bg-warning">No leída</span>
+                            {% else %}
+                                <span class="badge text-bg-light border text-muted">Leída</span>
+                            {% endif %}
+                            <strong class="text-dark">{{ aviso.titulo }}</strong>
+                            <small class="text-muted">{{ aviso.fecha_creacion|date:"d/m/Y H:i" }}</small>
+                        </div>
+                        <p class="mb-0 text-muted small">{{ aviso.mensaje }}</p>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        {% if aviso.url_destino %}
+                            <form method="post" action="{% url 'notificaciones:marcar_leida' aviso.pk %}" class="d-inline">
+                                {% csrf_token %}
+                                <input type="hidden" name="abrir_destino" value="1">
+                                <button type="submit" class="btn btn-sm btn-pg-primary">Abrir caso</button>
+                            </form>
+                        {% endif %}
+                        {% if not aviso.leida %}
+                            <form method="post" action="{% url 'notificaciones:marcar_leida' aviso.pk %}" class="d-inline">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-sm btn-pg-outline">Marcar leída</button>
+                            </form>
+                        {% endif %}
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+    {% else %}
+        <p class="text-muted mb-0">No hay notificaciones internas para mostrar con el filtro seleccionado.</p>
+    {% endif %}
+</div>
+
+<div class="pg-card p-4">
+    <h2 class="h6 fw-bold mb-3">Envíos por correo (estado y reintentos)</h2>
+    {% if envios_correo %}
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Asunto / Aviso</th>
+                        <th>Estado</th>
+                        <th>Intentos</th>
+                        <th>Último intento</th>
+                        <th>Detalle</th>
+                        <th class="text-end">Acción</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for envio in envios_correo %}
+                        <tr>
+                            <td>
+                                <div class="fw-semibold">{{ envio.titulo }}</div>
+                                <div class="small text-muted">{{ envio.mensaje }}</div>
+                            </td>
+                            <td>
+                                {% if envio.estado_envio == "Enviado" %}
+                                    <span class="badge text-bg-success">Enviado</span>
+                                {% elif envio.estado_envio == "Error" %}
+                                    <span class="badge text-bg-danger">Error</span>
+                                {% else %}
+                                    <span class="badge text-bg-secondary">Pendiente</span>
+                                {% endif %}
+                            </td>
+                            <td>{{ envio.intentos }}</td>
+                            <td class="small text-muted">
+                                {% if envio.ultimo_intento %}
+                                    {{ envio.ultimo_intento|date:"d/m/Y H:i" }}
+                                {% else %}
+                                    Sin intentos
+                                {% endif %}
+                            </td>
+                            <td class="small text-muted">{{ envio.ultimo_error|default:"-" }}</td>
+                            <td class="text-end">
+                                {% if envio.estado_envio != "Enviado" %}
+                                    <form method="post" action="{% url 'notificaciones:reintentar_correo' envio.pk %}" class="d-inline">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn btn-sm btn-pg-outline">Reintentar</button>
+                                    </form>
+                                {% else %}
+                                    <span class="small text-muted">Completado</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p class="text-muted mb-0">No hay envíos de correo registrados para este usuario.</p>
+    {% endif %}
+</div>
+{% endblock %}
