@@ -20,4 +20,5 @@ urlpatterns = [
     path('<int:pk>/aportar-antecedente/', views.aportar_antecedente, name='aportar_antecedente'),
     path('<int:pk>/resolver/', views.resolver_caso, name='resolver_caso'),
     path('<int:pk>/nueva-revision/', views.solicitar_nueva_revision, name='solicitar_nueva_revision'),
+    path('<int:pk>/reintentar-analisis/', views.reintentar_analisis, name='reintentar_analisis'),
 ]

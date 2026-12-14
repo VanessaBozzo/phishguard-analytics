@@ -17,6 +17,7 @@ from django.views.decorators.cache import cache_control
 from django.views.decorators.http import require_POST
 
 from cuentas.models import Area, EventoAuditoria, Habilitacion, Usuario
+from integraciones.services import ejecutar_analisis_preliminar
 from notificaciones.services import (
     emitir_notificacion,
     obtener_destinatarios_analistas_activos,
@@ -247,6 +248,8 @@ def crear_reporte(request):
                         enviar_correo=False,
                         actor=request.user,
                     )
+
+            ejecutar_analisis_preliminar(caso, actor=request.user)
 
             messages.success(
                 request,
@@ -716,3 +719,27 @@ def solicitar_nueva_revision(request, pk):
         f'Se creó la revisión vinculada {nuevo_caso.codigo} asociada a {caso_origen.codigo}.',
     )
     return redirect('casos:detalle_caso', pk=nuevo_caso.pk)
+
+
+@require_POST
+@login_required
+def reintentar_analisis(request, pk):
+    """Reintenta el análisis preliminar (IA con contingencia a reglas) preservando el historial."""
+    if not _es_analista_o_reemplazo(request.user):
+        raise PermissionDenied('Solo un analista, suplente o Superadmin puede reintentar el análisis preliminar.')
+
+    caso = get_object_or_404(Caso, pk=pk)
+    analisis = ejecutar_analisis_preliminar(caso, actor=request.user, es_reintento=True)
+
+    if analisis.origen == AnalisisPreliminar.ORIGEN_IA:
+        messages.success(
+            request,
+            f'Reintento de análisis con IA completado para el caso {caso.codigo}.',
+        )
+    else:
+        messages.warning(
+            request,
+            f'No fue posible completar el análisis con IA para {caso.codigo}; '
+            'se registró un nuevo respaldo por reglas locales.',
+        )
+    return redirect('casos:detalle_caso', pk=caso.pk)

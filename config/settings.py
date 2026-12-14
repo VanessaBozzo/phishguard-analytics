@@ -147,3 +147,10 @@ MAILERS = {
 
 
 AUTH_USER_MODEL = 'cuentas.Usuario'
+
+# Integración IA externa (Google AI Studio) y respaldos cifrados (Fase 0 / SDD)
+GEMINI_API_KEY = os.getenv('GEMINI_API_KEY', '')
+GEMINI_MODEL = os.getenv('GEMINI_MODEL', 'gemini-2.5-flash')
+IA_TIMEOUT_SECONDS = int(os.getenv('IA_TIMEOUT_SECONDS', '30'))
+BACKUP_DIR = Path(os.getenv('BACKUP_DIR', str(BASE_DIR / 'backups_cifrados')))
+BACKUP_ENCRYPTION_KEY = os.getenv('BACKUP_ENCRYPTION_KEY', '')

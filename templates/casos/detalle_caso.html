@@ -260,17 +260,74 @@
         {% endif %}
 
         <div class="pg-card p-4 mt-4">
-            <h2 class="h6 fw-bold mb-3">Análisis preliminares</h2>
+            <div class="d-flex justify-content-between align-items-center mb-3 gap-2">
+                <h2 class="h6 fw-bold mb-0">Análisis preliminares</h2>
+                {% if es_analista %}
+                    <form method="post" action="{% url 'casos:reintentar_analisis' caso.pk %}" class="m-0">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-sm btn-pg-outline">
+                            <i class="bi bi-arrow-clockwise me-1"></i>Reintentar IA
+                        </button>
+                    </form>
+                {% endif %}
+            </div>
             {% if analisis_list %}
                 {% for ana in analisis_list %}
-                    <div class="border rounded-3 p-2 mb-2 small">
-                        <div class="d-flex justify-content-between">
-                            <strong>{{ ana.get_origen_display }}</strong>
-                            <span class="badge bg-light text-dark border">{{ ana.get_estado_display }}</span>
+                    <div class="border rounded-3 p-3 mb-2 small">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-1">
+                            <div class="d-flex align-items-center gap-1">
+                                <span class="badge {% if ana.origen == 'IA' %}text-bg-primary{% else %}text-bg-secondary{% endif %}">
+                                    {{ ana.get_origen_display }}
+                                </span>
+                                <span class="badge bg-light text-dark border">{{ ana.get_estado_display }}</span>
+                            </div>
+                            {% if ana.senales.nivel_riesgo_preliminar %}
+                                <span class="badge
+                                    {% if ana.senales.nivel_riesgo_preliminar == 'alto' %}text-bg-danger
+                                    {% elif ana.senales.nivel_riesgo_preliminar == 'medio' %}text-bg-warning
+                                    {% else %}text-bg-secondary{% endif %}">
+                                    Riesgo: {{ ana.senales.nivel_riesgo_preliminar|capfirst }}
+                                </span>
+                            {% endif %}
                         </div>
-                        <div class="text-muted">{{ ana.inicio|date:"d-m-Y H:i" }}</div>
+
+                        <div class="text-muted mb-1" style="font-size: 0.78rem;">
+                            {{ ana.inicio|date:"d-m-Y H:i" }}
+                            {% if ana.version_modelo_reglas %}
+                                &middot; {{ ana.version_modelo_reglas }}
+                            {% endif %}
+                        </div>
+
+                        {% if ana.incidencia %}
+                            <div class="alert alert-warning py-1 px-2 mb-2" style="font-size: 0.78rem;">
+                                <i class="bi bi-exclamation-triangle me-1"></i>
+                                <strong>Contingencia:</strong> {{ ana.incidencia }}
+                            </div>
+                        {% endif %}
+
                         {% if ana.explicacion %}
-                            <div class="mt-1">{{ ana.explicacion }}</div>
+                            <div class="mb-2">{{ ana.explicacion }}</div>
+                        {% endif %}
+
+                        {% if ana.senales.indicadores_detectados %}
+                            <div class="mb-2">
+                                <div class="fw-semibold text-muted mb-1" style="font-size: 0.78rem;">Indicadores detectados:</div>
+                                <ul class="mb-0 ps-3">
+                                    {% for ind in ana.senales.indicadores_detectados %}
+                                        <li class="mb-1">
+                                            <span class="fw-semibold">{{ ind.codigo }}</span>
+                                            {% if ind.peso %}<span class="text-muted">({{ ind.peso }})</span>{% endif %}:
+                                            {{ ind.evidencia }}
+                                        </li>
+                                    {% endfor %}
+                                </ul>
+                            </div>
+                        {% endif %}
+
+                        {% if ana.senales.nota_limite %}
+                            <div class="text-muted border-top pt-1 mt-1" style="font-size: 0.75rem;">
+                                {{ ana.senales.nota_limite }}
+                            </div>
                         {% endif %}
                     </div>
                 {% endfor %}
