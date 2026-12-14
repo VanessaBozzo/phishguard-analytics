@@ -43,6 +43,11 @@
                                 <a class="pg-nav-tab" href="{% url 'casos:bandeja_casos' %}">Bandeja de atención</a>
                             </li>
                         {% endif %}
+                        {% if user.rol_principal == 'Gerencia' or user.rol_principal == 'Superadmin' or user.rol_principal == 'GERENCIA' or user.rol_principal == 'SUPERADMIN' or puede_ver_indicadores %}
+                            <li class="nav-item">
+                                <a class="pg-nav-tab {% if request.resolver_match.url_name == 'indicadores' %}active{% endif %}" href="{% url 'casos:indicadores' %}">Indicadores</a>
+                            </li>
+                        {% endif %}
                         {% if user.rol_principal == 'SUPERADMIN' %}
                             <li class="nav-item">
                                 <a class="pg-nav-tab {% if request.resolver_match.url_name == 'administracion' %}active{% endif %}" href="{% url 'cuentas:administracion' %}">Administración</a>

@@ -3,7 +3,7 @@
 # ==============================================================================
 from django.urls import path
 
-from . import views
+from . import views, views_indicadores
 
 app_name = 'casos'
 
@@ -21,4 +21,7 @@ urlpatterns = [
     path('<int:pk>/resolver/', views.resolver_caso, name='resolver_caso'),
     path('<int:pk>/nueva-revision/', views.solicitar_nueva_revision, name='solicitar_nueva_revision'),
     path('<int:pk>/reintentar-analisis/', views.reintentar_analisis, name='reintentar_analisis'),
+    path('indicadores/', views_indicadores.panel_indicadores, name='indicadores'),
+    path('indicadores/exportar/csv/', views_indicadores.exportar_indicadores_csv, name='exportar_indicadores_csv'),
+    path('indicadores/exportar/pdf/', views_indicadores.exportar_indicadores_pdf, name='exportar_indicadores_pdf'),
 ]

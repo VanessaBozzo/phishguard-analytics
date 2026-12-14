@@ -1,0 +1,291 @@
+{% extends "base.html" %}
+
+{% block title %}Indicadores Gerenciales | PhishGuard Analytics{% endblock %}
+
+{% block extra_css %}
+<style>
+    .pg-kpi-label {
+        font-size: 0.8rem;
+        font-weight: 600;
+        color: var(--pg-muted);
+        text-transform: uppercase;
+        letter-spacing: 0.02em;
+    }
+    .pg-kpi-value {
+        font-size: 1.75rem;
+        font-weight: 700;
+        color: var(--pg-primary);
+        line-height: 1.2;
+    }
+    .pg-chart-box {
+        position: relative;
+        height: 300px;
+        width: 100%;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+    <div>
+        <h1 class="pg-page-title mb-1">Panel de Indicadores Gerenciales</h1>
+        <p class="text-muted small mb-0">
+            Métricas agregadas y disociadas por período y área organizacional (Ley 21.719 / RNF02).
+        </p>
+    </div>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <a href="{% url 'casos:exportar_indicadores_csv' %}{% if filtros.query_string %}?{{ filtros.query_string }}{% endif %}"
+           class="btn btn-sm btn-pg-outline">
+            <i class="bi bi-filetype-csv me-1"></i>Exportar CSV
+        </a>
+        <a href="{% url 'casos:exportar_indicadores_pdf' %}{% if filtros.query_string %}?{{ filtros.query_string }}{% endif %}"
+           class="btn btn-sm btn-pg-primary">
+            <i class="bi bi-file-earmark-pdf me-1"></i>Exportar PDF
+        </a>
+    </div>
+</div>
+
+<!-- Filtros de período y área -->
+<div class="pg-card p-3 p-md-4 mb-4">
+    <form method="get" action="{% url 'casos:indicadores' %}" class="row g-3 align-items-end">
+        <div class="col-12 col-sm-6 col-lg-3">
+            <label for="id_fecha_inicio" class="form-label small fw-semibold mb-1">Fecha inicio</label>
+            <input type="date" name="fecha_inicio" id="id_fecha_inicio"
+                   value="{{ filtros.fecha_inicio }}" class="form-control form-control-sm">
+        </div>
+        <div class="col-12 col-sm-6 col-lg-3">
+            <label for="id_fecha_fin" class="form-label small fw-semibold mb-1">Fecha fin</label>
+            <input type="date" name="fecha_fin" id="id_fecha_fin"
+                   value="{{ filtros.fecha_fin }}" class="form-control form-control-sm">
+        </div>
+        <div class="col-12 col-sm-6 col-lg-3">
+            <label for="id_area" class="form-label small fw-semibold mb-1">Área organizacional</label>
+            <select name="area" id="id_area" class="form-select form-select-sm">
+                <option value="">Todas las áreas</option>
+                {% for area in areas %}
+                    <option value="{{ area.pk }}" {% if filtros.area == area.pk|stringformat:"s" %}selected{% endif %}>
+                        {{ area.nombre }}
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-12 col-sm-6 col-lg-3 d-flex gap-2">
+            <button type="submit" class="btn btn-sm btn-pg-primary flex-fill">
+                <i class="bi bi-funnel me-1"></i>Aplicar filtros
+            </button>
+            <a href="{% url 'casos:indicadores' %}" class="btn btn-sm btn-pg-outline">Limpiar</a>
+        </div>
+    </form>
+</div>
+
+{% if indicadores.sin_datos %}
+<div class="alert alert-info d-flex align-items-center gap-2 mb-4" role="alert">
+    <i class="bi bi-info-circle-fill"></i>
+    <div>
+        <strong>Sin datos</strong> para los filtros seleccionados ({{ filtros.area_nombre }}).
+        Se muestran contadores en 0 y promedios sin datos.
+    </div>
+</div>
+{% endif %}
+
+<!-- Tarjetas KPI -->
+<div class="row row-cols-1 row-cols-sm-2 row-cols-xl-5 g-3 mb-4">
+    <div class="col">
+        <div class="pg-card p-3 h-100">
+            <div class="pg-kpi-label mb-1">Total de reportes</div>
+            <div class="pg-kpi-value">{{ indicadores.total_reportes }}</div>
+            <div class="text-muted small mt-1">
+                Cerrados: <strong>{{ indicadores.cerrados_total }}</strong>
+            </div>
+        </div>
+    </div>
+
+    <div class="col">
+        <div class="pg-card p-3 h-100">
+            <div class="pg-kpi-label mb-1">1.ª atención promedio</div>
+            <div class="pg-kpi-value fs-4">{{ indicadores.promedio_primera_atencion }}</div>
+            <div class="text-muted small mt-1">Recepción a primera toma</div>
+        </div>
+    </div>
+
+    <div class="col">
+        <div class="pg-card p-3 h-100">
+            <div class="pg-kpi-label mb-1">Resolución promedio</div>
+            <div class="pg-kpi-value fs-4">{{ indicadores.promedio_resolucion }}</div>
+            <div class="text-muted small mt-1">Recepción a cierre definitivo</div>
+        </div>
+    </div>
+
+    <div class="col">
+        <div class="pg-card p-3 h-100">
+            <div class="pg-kpi-label mb-1">Información insuficiente</div>
+            <div class="d-flex align-items-baseline gap-2">
+                <span class="pg-kpi-value text-warning-emphasis">
+                    {{ indicadores.conclusiones.informacion_insuficiente.cantidad }}
+                </span>
+                <span class="badge text-bg-warning">
+                    {{ indicadores.conclusiones.informacion_insuficiente.porcentaje|floatformat:1 }}%
+                </span>
+            </div>
+            <div class="text-muted small mt-1">Separado sobre casos cerrados</div>
+        </div>
+    </div>
+
+    <div class="col">
+        <div class="pg-card p-3 h-100">
+            <div class="pg-kpi-label mb-1">Revisiones vinculadas</div>
+            <div class="pg-kpi-value">{{ indicadores.revisiones_vinculadas }}</div>
+            <div class="text-muted small mt-1">Reaperturas asociadas</div>
+        </div>
+    </div>
+</div>
+
+<!-- Gráficos Chart.js -->
+<div class="row g-4 mb-4">
+    <div class="col-12 col-lg-5">
+        <div class="pg-card p-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h2 class="h6 fw-bold mb-0">Distribución de conclusiones</h2>
+                <span class="badge bg-light text-dark border">Cerrados: {{ indicadores.cerrados_total }}</span>
+            </div>
+            {% if indicadores.cerrados_total > 0 %}
+                <div class="pg-chart-box">
+                    <canvas id="chartConclusiones" aria-label="Gráfico de distribución de conclusiones"></canvas>
+                </div>
+            {% else %}
+                <div class="d-flex flex-column align-items-center justify-content-center text-muted pg-chart-box bg-light rounded-3 border">
+                    <i class="bi bi-pie-chart fs-2 mb-2"></i>
+                    <span class="small fw-semibold">Sin datos de casos cerrados</span>
+                </div>
+            {% endif %}
+
+            <ul class="list-group list-group-flush small mt-3">
+                <li class="list-group-item px-0 d-flex justify-content-between align-items-center">
+                    <span><span class="badge text-bg-danger me-2">&nbsp;</span>{{ indicadores.conclusiones.amenaza_confirmada.etiqueta }}</span>
+                    <strong>{{ indicadores.conclusiones.amenaza_confirmada.cantidad }} ({{ indicadores.conclusiones.amenaza_confirmada.porcentaje|floatformat:1 }}%)</strong>
+                </li>
+                <li class="list-group-item px-0 d-flex justify-content-between align-items-center">
+                    <span><span class="badge text-bg-success me-2">&nbsp;</span>{{ indicadores.conclusiones.descartado.etiqueta }}</span>
+                    <strong>{{ indicadores.conclusiones.descartado.cantidad }} ({{ indicadores.conclusiones.descartado.porcentaje|floatformat:1 }}%)</strong>
+                </li>
+                <li class="list-group-item px-0 d-flex justify-content-between align-items-center">
+                    <span><span class="badge text-bg-warning me-2">&nbsp;</span>{{ indicadores.conclusiones.informacion_insuficiente.etiqueta }}</span>
+                    <strong>{{ indicadores.conclusiones.informacion_insuficiente.cantidad }} ({{ indicadores.conclusiones.informacion_insuficiente.porcentaje|floatformat:1 }}%)</strong>
+                </li>
+            </ul>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-7">
+        <div class="pg-card p-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h2 class="h6 fw-bold mb-0">Reportes por área organizacional</h2>
+                <span class="badge bg-light text-dark border">{{ filtros.area_nombre }}</span>
+            </div>
+            {% if indicadores.reportes_por_area %}
+                <div class="pg-chart-box">
+                    <canvas id="chartAreas" aria-label="Gráfico de reportes por área"></canvas>
+                </div>
+            {% else %}
+                <div class="d-flex flex-column align-items-center justify-content-center text-muted pg-chart-box bg-light rounded-3 border">
+                    <i class="bi bi-bar-chart fs-2 mb-2"></i>
+                    <span class="small fw-semibold">Sin datos por área</span>
+                </div>
+            {% endif %}
+
+            <div class="table-responsive mt-3">
+                <table class="table table-sm align-middle mb-0 small">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Área</th>
+                            <th class="text-end">Reportes</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for fila in indicadores.reportes_por_area %}
+                            <tr>
+                                <td>{{ fila.area }}</td>
+                                <td class="text-end fw-semibold">{{ fila.total }}</td>
+                            </tr>
+                        {% empty %}
+                            <tr>
+                                <td colspan="2" class="text-center text-muted">Sin datos</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+{{ chart_data|json_script:"pg-indicadores-data" }}
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+(function () {
+    const dataEl = document.getElementById('pg-indicadores-data');
+    if (!dataEl || typeof Chart === 'undefined') {
+        return;
+    }
+    const payload = JSON.parse(dataEl.textContent || '{}');
+
+    const ctxConclusiones = document.getElementById('chartConclusiones');
+    if (ctxConclusiones && payload.cerrados_total > 0) {
+        new Chart(ctxConclusiones, {
+            type: 'doughnut',
+            data: {
+                labels: payload.conclusiones_labels || [],
+                datasets: [{
+                    data: payload.conclusiones_values || [],
+                    backgroundColor: ['#DC2626', '#15803D', '#D97706'],
+                    borderColor: '#FFFFFF',
+                    borderWidth: 2
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        position: 'bottom'
+                    }
+                }
+            }
+        });
+    }
+
+    const ctxAreas = document.getElementById('chartAreas');
+    if (ctxAreas && Array.isArray(payload.areas_labels) && payload.areas_labels.length > 0) {
+        new Chart(ctxAreas, {
+            type: 'bar',
+            data: {
+                labels: payload.areas_labels,
+                datasets: [{
+                    label: 'Reportes',
+                    data: payload.areas_values || [],
+                    backgroundColor: '#0F4C5C',
+                    borderRadius: 6,
+                    maxBarThickness: 48
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        ticks: { precision: 0 }
+                    }
+                }
+            }
+        });
+    }
+})();
+</script>
+{% endblock %}
