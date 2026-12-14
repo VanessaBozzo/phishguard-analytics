@@ -6,4 +6,6 @@ __pycache__/
 db.sqlite3
 .vscode/
 .DS_Store
+backups_cifrados/
+
 SSD.md
