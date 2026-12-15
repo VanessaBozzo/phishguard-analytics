@@ -28,7 +28,7 @@
     </div>
 
     <form method="get" class="row g-2 mb-4">
-        <div class="col-md-5">
+        <div class="{% if es_analista %}col-md-4{% else %}col-md-5{% endif %}">
             <input
                 type="text"
                 name="q"
@@ -37,7 +37,7 @@
                 placeholder="Buscar por código, asunto o remitente..."
             >
         </div>
-        <div class="col-md-3">
+        <div class="col-md-2">
             <select name="estado" class="form-select">
                 <option value="">Todos los estados</option>
                 {% for valor, etiqueta in estados_choices %}
@@ -53,9 +53,19 @@
                 {% endfor %}
             </select>
         </div>
+        {% if es_analista %}
+            <div class="col-md-2">
+                <select name="area" class="form-select">
+                    <option value="">Todas las áreas</option>
+                    {% for area in areas_disponibles %}
+                        <option value="{{ area.pk }}" {% if area_filtro == area.pk|stringformat:"s" %}selected{% endif %}>{{ area.nombre }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        {% endif %}
         <div class="col-md-2 d-flex gap-1">
             <button type="submit" class="btn btn-pg-outline w-100">Filtrar</button>
-            {% if estado_filtro or prioridad_filtro or consulta_filtro %}
+            {% if estado_filtro or prioridad_filtro or area_filtro or consulta_filtro %}
                 <a href="{% url 'casos:bandeja_casos' %}" class="btn btn-light border" title="Limpiar filtros">
                     <i class="bi bi-x-lg"></i>
                 </a>

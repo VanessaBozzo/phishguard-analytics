@@ -241,3 +241,29 @@ class IndicadoresExportacionTests(TestCase):
                 tipo_entidad='Indicadores',
             ).exists()
         )
+
+    def test_bandeja_filtra_por_area_y_navegacion_por_rol_es_visible(self):
+        """Verifica filtro por area_reporte en bandeja_casos y enlaces de menú/inicio por rol."""
+        self.client.login(username=self.analista.email, password='Password123!')
+        resp_bandeja = self.client.get(
+            reverse('casos:bandeja_casos'),
+            {'area': str(self.area_ti.pk)},
+        )
+        self.assertEqual(resp_bandeja.status_code, 200)
+        self.assertContains(resp_bandeja, self.caso_abierto.codigo)
+        self.assertNotContains(resp_bandeja, self.caso_amenaza.codigo)
+        self.assertContains(resp_bandeja, 'Bandeja de atención')
+        self.client.logout()
+
+        self.client.login(username=self.gerencia.email, password='Password123!')
+        resp_inicio_ger = self.client.get(reverse('cuentas:inicio'))
+        self.assertEqual(resp_inicio_ger.status_code, 200)
+        self.assertContains(resp_inicio_ger, reverse('casos:indicadores'))
+        self.client.logout()
+
+        self.client.login(username=self.superadmin.email, password='Password123!')
+        resp_inicio_sup = self.client.get(reverse('cuentas:inicio'))
+        self.assertEqual(resp_inicio_sup.status_code, 200)
+        self.assertContains(resp_inicio_sup, 'Administración')
+        self.assertContains(resp_inicio_sup, reverse('casos:indicadores'))
+

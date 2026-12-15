@@ -38,7 +38,7 @@
                         <li class="nav-item">
                             <a class="pg-nav-tab {% if request.resolver_match.url_name == 'bandeja_casos' or request.resolver_match.url_name == 'detalle_caso' %}active{% endif %}" href="{% url 'casos:bandeja_casos' %}">Mis casos</a>
                         </li>
-                        {% if user.rol_principal == 'ANALISTA' or user.rol_principal == 'SUPERADMIN' or suplencia_analista %}
+                        {% if user.rol_principal == 'Analista' or user.rol_principal == 'Superadmin' or user.rol_principal == 'ANALISTA' or user.rol_principal == 'SUPERADMIN' or suplencia_analista %}
                             <li class="nav-item">
                                 <a class="pg-nav-tab" href="{% url 'casos:bandeja_casos' %}">Bandeja de atención</a>
                             </li>
@@ -48,7 +48,7 @@
                                 <a class="pg-nav-tab {% if request.resolver_match.url_name == 'indicadores' %}active{% endif %}" href="{% url 'casos:indicadores' %}">Indicadores</a>
                             </li>
                         {% endif %}
-                        {% if user.rol_principal == 'SUPERADMIN' %}
+                        {% if user.rol_principal == 'Superadmin' or user.rol_principal == 'SUPERADMIN' %}
                             <li class="nav-item">
                                 <a class="pg-nav-tab {% if request.resolver_match.url_name == 'administracion' %}active{% endif %}" href="{% url 'cuentas:administracion' %}">Administración</a>
                             </li>

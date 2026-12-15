@@ -24,9 +24,22 @@
                     <a href="{% url 'casos:bandeja_casos' %}" class="btn btn-pg-primary">
                         Ir a bandeja de atención
                     </a>
+                    <a href="{% url 'casos:crear_reporte' %}" class="btn btn-pg-outline">
+                        Reportar correo sospechoso
+                    </a>
+                {% elif user.rol_principal == 'Gerencia' %}
+                    <a href="{% url 'casos:indicadores' %}" class="btn btn-pg-primary">
+                        Panel de indicadores gerenciales
+                    </a>
+                    <a href="{% url 'casos:crear_reporte' %}" class="btn btn-pg-outline">
+                        Reportar correo sospechoso
+                    </a>
                 {% elif user.rol_principal == 'Superadmin' %}
                     <a href="{% url 'cuentas:administracion' %}" class="btn btn-pg-primary">
                         Administración de cuentas y suplencias
+                    </a>
+                    <a href="{% url 'casos:indicadores' %}" class="btn btn-pg-outline">
+                        Panel de indicadores
                     </a>
                     <a href="{% url 'casos:bandeja_casos' %}" class="btn btn-pg-outline">
                         Ver casos

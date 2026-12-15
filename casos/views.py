@@ -282,12 +282,15 @@ def bandeja_casos(request):
 
     estado_filtro = (request.GET.get('estado') or '').strip()
     prioridad_filtro = (request.GET.get('prioridad') or '').strip()
+    area_filtro = (request.GET.get('area') or '').strip()
     consulta_filtro = (request.GET.get('q') or '').strip()
 
     if estado_filtro:
         qs = qs.filter(estado=estado_filtro)
     if prioridad_filtro:
         qs = qs.filter(prioridad=prioridad_filtro)
+    if area_filtro.isdigit():
+        qs = qs.filter(area_reporte_id=int(area_filtro))
     if consulta_filtro:
         qs = qs.filter(
             Q(codigo__icontains=consulta_filtro)
@@ -313,9 +316,11 @@ def bandeja_casos(request):
             'suplencia_analista': _tiene_suplencia_analista(request.user, es_analista),
             'estado_filtro': estado_filtro,
             'prioridad_filtro': prioridad_filtro,
+            'area_filtro': area_filtro,
             'consulta_filtro': consulta_filtro,
             'estados_choices': Caso.ESTADOS_CHOICES,
             'prioridades_choices': Caso.PRIORIDADES_CHOICES,
+            'areas_disponibles': Area.objects.filter(activa=True).order_by('nombre'),
         },
     )
 
