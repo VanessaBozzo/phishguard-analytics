@@ -263,7 +263,7 @@
             <div class="d-flex justify-content-between align-items-center mb-3 gap-2">
                 <h2 class="h6 fw-bold mb-0">Análisis preliminares</h2>
                 {% if es_analista %}
-                    <form method="post" action="{% url 'casos:reintentar_analisis' caso.pk %}" class="m-0">
+                    <form method="post" action="{% url 'casos:reintentar_analisis' caso.pk %}" class="m-0" data-pg-ai-loading="Reintentando análisis preliminar con IA...">
                         {% csrf_token %}
                         <button type="submit" class="btn btn-sm btn-pg-outline">
                             <i class="bi bi-arrow-clockwise me-1"></i>Reintentar IA

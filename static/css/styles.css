@@ -283,3 +283,39 @@ body {
     color: var(--pg-muted);
     text-align: center;
 }
+
+/* ==========================================================================
+   5. OVERLAY DE CARGA PARA ANÁLISIS CON IA
+   ========================================================================== */
+.pg-loading-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.5rem;
+    background-color: rgba(15, 23, 42, 0.55);
+    backdrop-filter: blur(2px);
+}
+
+.pg-loading-overlay[hidden] {
+    display: none;
+}
+
+.pg-loading-box {
+    width: 100%;
+    max-width: 420px;
+    background-color: var(--pg-surface);
+    border: 1px solid var(--pg-border);
+    border-radius: 14px;
+    padding: 2rem 1.75rem;
+    text-align: center;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.22);
+}
+
+.pg-loading-spinner {
+    width: 2.75rem;
+    height: 2.75rem;
+    color: var(--pg-primary);
+}

@@ -25,7 +25,7 @@
                 </div>
             {% endif %}
 
-            <form method="post" novalidate>
+            <form method="post" novalidate data-pg-ai-loading="Analizando contenido con IA...">
                 {% csrf_token %}
                 {% if caso_previo %}
                     <input type="hidden" name="caso_anterior" value="{{ caso_previo.pk }}">
